@@ -765,7 +765,8 @@ std::set<std::string> allowedHttpMethodsForUri(const libyang::Context& ctx, cons
  * */
 void fieldsToXPath(const queryParams::fields::Expr& expr, std::vector<std::string>& currentPath, std::vector<std::string>& output, bool end = false)
 {
-    boost::apply_visitor([&](auto&& node) {
+    boost::apply_visitor([&](auto&& wrappedNode) {
+        const auto& node = wrappedNode.get();
         using T = std::decay_t<decltype(node)>;
 
         if constexpr (std::is_same_v<T, queryParams::fields::ParenExpr>) {
