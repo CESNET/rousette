@@ -334,6 +334,10 @@ void validateInputMetaAttributes(const libyang::Context& ctx, const libyang::Dat
     }
 }
 
+/** @brief Call func and turn its exceptions into an error reply via rejectWithError
+ *
+ * @return true if func finished normally, false if the request was rejected
+ */
 template<typename T, typename U>
 constexpr auto withRestconfExceptions(T func, U rejectWithError)
 {
@@ -341,6 +345,7 @@ constexpr auto withRestconfExceptions(T func, U rejectWithError)
     {
         try {
             func(requestCtx, std::forward<decltype(args)>(args)...);
+            return true;
         } catch (const ErrorResponse& e) {
             rejectWithError(requestCtx->sess.getContext(), requestCtx->dataFormat.response, requestCtx->req, requestCtx->res, e.code, e.errorType, e.errorTag, e.errorMessage, e.errorPath, e.errorInfo);
         } catch (const libyang::ErrorWithCode& e) {
@@ -374,6 +379,7 @@ constexpr auto withRestconfExceptions(T func, U rejectWithError)
                         "Internal server error due to sysrepo exception: "s + e.what(), std::nullopt, std::nullopt);
             }
         }
+        return false;
     };
 }
 
@@ -684,6 +690,8 @@ void processYangPatchEdit(const std::shared_ptr<RequestContext>& requestCtx, con
 /** @short RFC 8072 "YANG patch" processing once the patch-id is known */
 void processYangPatchImpl(const std::shared_ptr<RequestContext>& requestCtx, const libyang::DataNode& patch, const std::string& patchId, const std::chrono::milliseconds timeout)
 {
+    auto ctx = requestCtx->sess.getContext();
+
     // create one big edit from all the edits because we need to apply all at once.
     std::optional<libyang::DataNode> mergedEdits;
 
@@ -691,13 +699,24 @@ void processYangPatchImpl(const std::shared_ptr<RequestContext>& requestCtx, con
         auto editId = childLeafValue(editContainer, "edit-id");
 
         // errors while processing a single edit are reported in the edit-status container
-        WITH_RESTCONF_EXCEPTIONS(processYangPatchEdit, rejectYangPatch(patchId, editId))(requestCtx, editContainer, mergedEdits);
+        if (!WITH_RESTCONF_EXCEPTIONS(processYangPatchEdit, rejectYangPatch(patchId, editId))(requestCtx, editContainer, mergedEdits)) {
+            // the error has been sent already, and the patch is applied either as a whole or not at all
+            return;
+        }
     }
 
     if (mergedEdits) {
         requestCtx->sess.editBatch(*mergedEdits, sysrepo::DefaultOperation::Merge);
         requestCtx->sess.applyChanges(timeout);
     }
+
+    // everything went well
+    auto yangPatchStatus = ctx.newPath("/ietf-yang-patch:yang-patch-status", std::nullopt);
+    yangPatchStatus.newPath("/ietf-yang-patch:yang-patch-status/patch-id", patchId);
+    yangPatchStatus.newPath("/ietf-yang-patch:yang-patch-status/ok", std::nullopt);
+
+    requestCtx->res.write_head(200, {contentType(requestCtx->dataFormat.response), CORS});
+    requestCtx->res.end(*yangPatchStatus.printStr(requestCtx->dataFormat.response, libyang::PrintFlags::Siblings));
 }
 
 void processYangPatch(std::shared_ptr<RequestContext> requestCtx, const std::chrono::milliseconds timeout)
@@ -711,14 +730,6 @@ void processYangPatch(std::shared_ptr<RequestContext> requestCtx, const std::chr
     // now we have patch-id so we can respond to errors with yang-patch-status
     auto patchId = childLeafValue(*patch, "patch-id");
     WITH_RESTCONF_EXCEPTIONS(processYangPatchImpl, rejectYangPatch(patchId))(requestCtx, *patch, patchId, timeout);
-
-    // everything went well
-    auto yangPatchStatus = ctx.newPath("/ietf-yang-patch:yang-patch-status", std::nullopt);
-    yangPatchStatus.newPath("/ietf-yang-patch:yang-patch-status/patch-id", patchId);
-    yangPatchStatus.newPath("/ietf-yang-patch:yang-patch-status/ok", std::nullopt);
-
-    requestCtx->res.write_head(200, {contentType(requestCtx->dataFormat.response), CORS});
-    requestCtx->res.end(*yangPatchStatus.printStr(requestCtx->dataFormat.response, libyang::PrintFlags::Siblings));
 }
 
 void processPutOrPlainPatch(std::shared_ptr<RequestContext> requestCtx, const std::chrono::milliseconds timeout)
