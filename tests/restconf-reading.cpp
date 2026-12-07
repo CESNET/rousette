@@ -792,6 +792,8 @@ TEST_CASE("reading data")
 
 }
 )"});
+            // libyang prints nothing at all in XML
+            REQUIRE(get(RESTCONF_DATA_ROOT "/example:a?with-defaults=trim", {{"accept", "application/yang-data+xml"}}) == Response{200, xmlHeaders, ""});
             REQUIRE(get(RESTCONF_DATA_ROOT "/example:a?with-defaults=report-all-tagged", {}) == Response{200, jsonHeaders, R"({
   "example:a": {
     "b": {
