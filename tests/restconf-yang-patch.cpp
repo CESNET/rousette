@@ -323,6 +323,60 @@ TEST_CASE("YANG patch")
 </yang-patch-status>
 )"});
 
+    // one invalid edit rejects the whole patch, no other edit is applied
+    REQUIRE(patch(RESTCONF_DATA_ROOT, {AUTH_ROOT, CONTENT_TYPE_YANG_PATCH_JSON}, R"({
+  "ietf-yang-patch:yang-patch" : {
+    "patch-id" : "patch",
+    "edit" : [
+      {
+        "edit-id" : "edit1",
+        "operation" : "merge",
+        "target" : "/example:top-level-leaf",
+        "value" : {
+          "example:top-level-leaf" : "applied anyway"
+        }
+      },
+      {
+        "edit-id" : "edit2",
+        "operation" : "merge",
+        "target" : "/example:nonexistent",
+        "value" : {
+          "example:nonexistent" : "x"
+        }
+      },
+      {
+        "edit-id" : "edit3",
+        "operation" : "create",
+        "target" : "/example:top-level-list=edit3",
+        "value" : {
+          "example:top-level-list" : [{"name": "edit3"}]
+        }
+      }
+    ]
+  }
+})") == Response{400, jsonHeaders, R"({
+  "ietf-yang-patch:yang-patch-status": {
+    "patch-id": "patch",
+    "edit-status": {
+      "edit": [
+        {
+          "edit-id": "edit2",
+          "errors": {
+            "error": [
+              {
+                "error-type": "protocol",
+                "error-tag": "invalid-value",
+                "error-message": "Validation failure: Can't parse data: LY_EVALID"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
+)"});
+
     // create list entries
     EXPECT_CHANGE(
         CREATED("/example:tlc/list[name='libyang']", std::nullopt),
