@@ -512,7 +512,7 @@ void processActionOrRPC(std::shared_ptr<RequestContext> requestCtx, const std::c
     auto ctx = requestCtx->sess.getContext();
 
     auto rpcSchemaNode = ctx.findPath(requestCtx->restconfRequest.path);
-    if (!requestCtx->dataFormat.request && static_cast<bool>(rpcSchemaNode.asActionRpc().input().child())) {
+    if (!requestCtx->dataFormat.request && !requestCtx->payload.empty()) {
         throw ErrorResponse(400, "protocol", "invalid-value", "Content-type header missing.");
     }
 
@@ -541,7 +541,8 @@ void processActionOrRPC(std::shared_ptr<RequestContext> requestCtx, const std::c
         rpcReply = requestCtx->sess.sendRPC(*rpcNode, timeout);
     } else if (requestCtx->restconfRequest.type == RestconfRequest::Type::ExecuteInternal) {
         auto schemeAndHost = http::parseUrlPrefix(requestCtx->req.header());
-        rpcReply = processInternalRPC(requestCtx->sess, *rpcNode, schemeAndHost, *requestCtx->dataFormat.request, dynamicSubscriptions);
+        // with no body, there is no request encoding; use the response one
+        rpcReply = processInternalRPC(requestCtx->sess, *rpcNode, schemeAndHost, requestCtx->dataFormat.request.value_or(requestCtx->dataFormat.response), dynamicSubscriptions);
     }
 
     if (!rpcReply || rpcReply->immediateChildren().empty()) {
