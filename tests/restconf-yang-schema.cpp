@@ -24,6 +24,34 @@ TEST_CASE("obtaining YANG schemas")
     auto nacmGuard = manageNacm(srSess);
     auto server = rousette::restconf::Server{srConn, SERVER_ADDRESS, SERVER_PORT};
 
+    SECTION("Invalid scheme or host in the Forwarded header")
+    {
+        for (const auto& forwarded : {
+                 R"(proto=javascript;host=example.net)",
+                 R"(proto=http;host="evil.example/x?")",
+                 "proto=http;host=\"\xff\"",
+             }) {
+            CAPTURE(forwarded);
+            REQUIRE(get(RESTCONF_DATA_ROOT "/ietf-yang-library:yang-library/module-set=complete/module=ietf-yang-library", {AUTH_ROOT, {"forwarded", forwarded}}) == Response{200, jsonHeaders, R"({
+  "ietf-yang-library:yang-library": {
+    "module-set": [
+      {
+        "name": "complete",
+        "module": [
+          {
+            "name": "ietf-yang-library",
+            "revision": "2019-01-04",
+            "namespace": "urn:ietf:params:xml:ns:yang:ietf-yang-library"
+          }
+        ]
+      }
+    ]
+  }
+}
+)"});
+        }
+    }
+
     SECTION("Locations are overwritten")
     {
         REQUIRE(get(RESTCONF_DATA_ROOT "/ietf-yang-library:yang-library/module-set=complete/module=ietf-yang-library", {AUTH_ROOT, FORWARDED}) == Response{200, jsonHeaders, R"({
