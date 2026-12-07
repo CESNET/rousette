@@ -152,11 +152,13 @@ ProtoAndHost parseForwardedHeader(const std::string& headerValue)
 
     ProtoAndHost res;
 
-    // The first entry should win; this is the one that contains what user requested. (Other proxies in the chain append to this value or add another Forwarded header entry)
-    if (auto it = forwardedKvPairs.front().find("proto"); it != forwardedKvPairs.front().end()) {
+    /* Every proxy appends its own element, so only the last one comes from the trusted reverse proxy in front of us.
+     * The earlier ones may have been sent by the client. (RFC 7239, sec. 4 and 8.1) */
+    const auto& lastElement = forwardedKvPairs.back();
+    if (auto it = lastElement.find("proto"); it != lastElement.end()) {
         res.proto = it->second;
     }
-    if (auto it = forwardedKvPairs.front().find("host"); it != forwardedKvPairs.front().end()) {
+    if (auto it = lastElement.find("host"); it != lastElement.end()) {
         res.host = it->second;
     }
 

@@ -34,10 +34,12 @@ This is a [RESTCONF](https://datatracker.ietf.org/doc/html/rfc8040.html) server 
 Since this service only talks cleartext HTTP/2, it's recommended to run it behind a reverse proxy.
 Here's an example with [nghttp2-apps](https://nghttp2.org/documentation/nghttpx-howto.html):
 ```
-nghttpx --accesslog-syslog --add-forwarded=for,proto,host -f '*,80;no-tls' \
+nghttpx --accesslog-syslog --add-forwarded=for,proto,host --strip-incoming-forwarded -f '*,80;no-tls' \
     -b '::1,10080;/restconf/:/yang/:/streams/:/.well-known/;proto=h2' \
     -b '::1,81;;proto=h2' # for serving static files
 ```
+Rousette takes the scheme and the host for the URLs it generates from the last element of the `Forwarded` header, i.e., the one added by the reverse proxy in front of it.
+The proxy should also drop any `Forwarded` header sent by the clients, as in the example above.
 For debugging without a reverse proxy, use e.g. `curl --http2-prior-knowledge`.
 
 ### Required YANG models
