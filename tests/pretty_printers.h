@@ -161,7 +161,8 @@ struct StringMaker<rousette::restconf::queryParams::QueryParamValue> {
                 return ("PointParsed{" + StringMaker<decltype(p)>::convert(p) + "}").c_str();
             },
             [](const rousette::restconf::queryParams::fields::Expr& expr) -> std::string {
-                return boost::apply_visitor([&](auto&& next) {
+                return boost::apply_visitor([&](auto&& wrappedNext) {
+                    const auto& next = wrappedNext.get();
                     using T = std::decay_t<decltype(next)>;
                     std::string res;
 

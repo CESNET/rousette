@@ -6,6 +6,7 @@
 
 #pragma once
 #include <boost/optional.hpp>
+#include <boost/spirit/home/x3/support/ast/variant.hpp>
 #include <boost/uuid/uuid.hpp>
 #include <boost/variant.hpp>
 #include <libyang-cpp/Module.hpp>
@@ -108,7 +109,13 @@ struct ParenExpr;
 struct SemiExpr;
 struct SlashExpr;
 
-using Expr = boost::variant<boost::recursive_wrapper<SlashExpr>, boost::recursive_wrapper<ParenExpr>, boost::recursive_wrapper<SemiExpr>>;
+using Expr = boost::variant<boost::spirit::x3::forward_ast<SlashExpr>, boost::spirit::x3::forward_ast<ParenExpr>, boost::spirit::x3::forward_ast<SemiExpr>>;
+
+template <typename T>
+bool operator==(const boost::spirit::x3::forward_ast<T>& a, const boost::spirit::x3::forward_ast<T>& b)
+{
+    return a.get() == b.get();
+}
 
 struct ParenExpr {
     Expr lhs;
