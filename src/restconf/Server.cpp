@@ -119,7 +119,7 @@ void rejectWithErrorImpl(libyang::Context ctx, const libyang::DataFormat& dataFo
     }
 
     res.write_head(code, headers);
-    res.end(*parent.printStr(dataFormat, libyang::PrintFlags::Siblings));
+    res.end(parent.printStr(dataFormat, libyang::PrintFlags::Siblings).value_or(""));
 }
 
 void rejectWithError(libyang::Context ctx, const libyang::DataFormat& dataFormat, const request& req, const response& res, const int code, const std::string errorType, const std::string& errorTag, const std::string& errorMessage, const std::optional<std::string>& errorPath, const std::optional<ErrorResponse::ErrorInfo>& errorInfo = std::nullopt)
@@ -561,7 +561,7 @@ void processActionOrRPC(std::shared_ptr<RequestContext> requestCtx, const std::c
                                         contentType(requestCtx->dataFormat.response),
                                         CORS,
                                     });
-    requestCtx->res.end(*envelope->printStr(requestCtx->dataFormat.response, libyang::PrintFlags::Siblings | libyang::PrintFlags::EmptyContainers));
+    requestCtx->res.end(envelope->printStr(requestCtx->dataFormat.response, libyang::PrintFlags::Siblings | libyang::PrintFlags::EmptyContainers).value_or(""));
 }
 
 void processPost(std::shared_ptr<RequestContext> requestCtx, const std::chrono::milliseconds timeout)
@@ -634,7 +634,7 @@ std::optional<std::string> yangPatchValueAsJSON(const libyang::DataNode& editCon
 {
     if (auto valueAnyNode = editContainer.findPath("value")) {
         if (auto valueDataNode = valueAnyNode->asAny().node()) {
-            return *valueDataNode->printStr(libyang::DataFormat::JSON, libyang::PrintFlags::Shrink);
+            return valueDataNode->printStr(libyang::DataFormat::JSON, libyang::PrintFlags::Shrink).value_or("");
         } else {
             throw ErrorResponse(400, "protocol", "invalid-value", "Not a data node", valueAnyNode->path());
         }
@@ -716,7 +716,7 @@ void processYangPatchImpl(const std::shared_ptr<RequestContext>& requestCtx, con
     yangPatchStatus.newPath("/ietf-yang-patch:yang-patch-status/ok", std::nullopt);
 
     requestCtx->res.write_head(200, {contentType(requestCtx->dataFormat.response), CORS});
-    requestCtx->res.end(*yangPatchStatus.printStr(requestCtx->dataFormat.response, libyang::PrintFlags::Siblings));
+    requestCtx->res.end(yangPatchStatus.printStr(requestCtx->dataFormat.response, libyang::PrintFlags::Siblings).value_or(""));
 }
 
 void processYangPatch(std::shared_ptr<RequestContext> requestCtx, const std::chrono::milliseconds timeout)
@@ -1173,8 +1173,9 @@ Server::Server(
                 case RestconfRequest::Type::YangLibraryVersion:
                 case RestconfRequest::Type::ListRPC:
                     res.write_head(200, {contentType(dataFormat.response), CORS});
-                    res.end(*apiResource(sess.getContext(), restconfRequest.type, dataFormat.response)
-                                 .printStr(dataFormat.response, libyang::PrintFlags::Siblings | libyang::PrintFlags::EmptyContainers));
+                    res.end(apiResource(sess.getContext(), restconfRequest.type, dataFormat.response)
+                                 .printStr(dataFormat.response, libyang::PrintFlags::Siblings | libyang::PrintFlags::EmptyContainers)
+                                 .value_or(""));
                     break;
 
                 case RestconfRequest::Type::GetData: {
@@ -1216,7 +1217,7 @@ Server::Server(
                         auto urlPrefix = http::parseUrlPrefix(req.header());
                         data = replaceYangLibraryLocations(urlPrefix, yangSchemaRoot, *data);
                         data = replaceStreamLocations(urlPrefix, *data);
-                        res.end(*data->printStr(dataFormat.response, libyangPrintFlags(*data, restconfRequest.path, withDefaults)));
+                        res.end(data->printStr(dataFormat.response, libyangPrintFlags(*data, restconfRequest.path, withDefaults)).value_or(""));
                     } else {
                         throw ErrorResponse(404, "application", "invalid-value", "No data from sysrepo.");
                     }
