@@ -242,6 +242,28 @@ TEST_CASE("invoking actions and rpcs")
 )"});
             }
 
+            SECTION("Missing content-type, data sent to RPC with no input nodes")
+            {
+                REQUIRE(post(RESTCONF_OPER_ROOT "/example:test-rpc-no-input", {AUTH_ROOT}, R"({"example:input": {}})") == Response{400, jsonHeaders, R"({
+  "ietf-restconf:errors": {
+    "error": [
+      {
+        "error-type": "protocol",
+        "error-tag": "invalid-value",
+        "error-message": "Content-type header missing."
+      }
+    ]
+  }
+}
+)"});
+            }
+
+            SECTION("Missing content-type, no data sent to RPC with input nodes")
+            {
+                REQUIRE_CALL(rpcCall, rpcCall("/example:test-rpc-no-output", std::map<std::string, std::string>({})));
+                REQUIRE(post(RESTCONF_OPER_ROOT "/example:test-rpc-no-output", {AUTH_ROOT}, "") == Response{204, noContentTypeHeaders, ""});
+            }
+
             SECTION("No output does not send content-type")
             {
                 REQUIRE_CALL(rpcCall, rpcCall("/example:test-rpc-no-output", std::map<std::string, std::string>({{"/example:test-rpc-no-output/number", "42"}, {"/example:test-rpc-no-output/string", "ahoj"}})));
@@ -427,6 +449,21 @@ TEST_CASE("invoking actions and rpcs")
 
     SECTION("Internal RPC handlers")
     {
+        // no content-type and no data
+        REQUIRE(post(RESTCONF_OPER_ROOT "/ietf-subscribed-notifications:kill-subscription", {AUTH_ROOT}, "") == Response{400, jsonHeaders, R"({
+  "ietf-restconf:errors": {
+    "error": [
+      {
+        "error-type": "protocol",
+        "error-tag": "invalid-value",
+        "error-path": "/ietf-subscribed-notifications:kill-subscription",
+        "error-message": "Mandatory node \"id\" instance does not exist."
+      }
+    ]
+  }
+}
+)"});
+
         // check NACM access
         REQUIRE(post(RESTCONF_OPER_ROOT "/ietf-subscribed-notifications:kill-subscription", {CONTENT_TYPE_JSON}, R"({"ietf-subscribed-notifications:input": {}})") == Response{403, jsonHeaders, R"({
   "ietf-restconf:errors": {
