@@ -37,7 +37,8 @@ auto add = [](auto& ctx) {
     _val(ctx) = _val(ctx) * 16 + (c >= 'a' ? c - 'a' + 10 : c - '0');
 };
 const auto hexbyte = x3::rule<class hexbyte, unsigned>{"two hex digits"} = x3::eps[set_zero] >> x3::xdigit[add] >> x3::xdigit[add];
-const auto percentEncodedChar = x3::rule<class percentEncodedChar, unsigned>{"percent-encoded character"} = x3::lit('%') > hexbyte;
+const auto notNul = x3::rule<class notNul>{"two hex digits other than 00"} = !x3::lit("00");
+const auto percentEncodedChar = x3::rule<class percentEncodedChar, unsigned>{"percent-encoded character"} = x3::lit('%') > notNul > hexbyte;
 
 /* reserved characters according to RFC 3986, sec. 2.2 with '%' added. The '%' character is not specified as reserved but it effectively is because
  * "Percent sign serves as the indicator for percent-encoded octets, it must be percent-encoded (...)" [RFC 3986, sec. 2.4]. */
