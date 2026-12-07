@@ -82,7 +82,7 @@ TEST_CASE("Get Host from forwarded")
     REQUIRE(rousette::http::parseForwardedHeader("for=192.0.2.60;proto=https;by=203.0.113.43;host=example.net") == ProtoAndHost{"https"s, "example.net"s});
     REQUIRE(rousette::http::parseForwardedHeader("for=192.0.2.60;by=203.0.113.43;host=192.0.2.1") == ProtoAndHost{std::nullopt, "192.0.2.1"s});
     REQUIRE(rousette::http::parseForwardedHeader("for=192.0.2.60;proto=http;by=203.0.113.43;host=\"::1\"") == ProtoAndHost{"http", "::1"s});
-    REQUIRE(rousette::http::parseForwardedHeader("for=192.0.2.60;proto=https;by=203.0.113.43;host=\"::1\", proto=http;host=192.0.2.1;for=192.0.2.61") == ProtoAndHost{"https"s, "::1"s});
+    REQUIRE(rousette::http::parseForwardedHeader("for=192.0.2.60;proto=https;by=203.0.113.43;host=\"::1\", proto=http;host=192.0.2.1;for=192.0.2.61") == ProtoAndHost{"http"s, "192.0.2.1"s});
     REQUIRE(rousette::http::parseForwardedHeader("for=192.0.2.60;by=203.0.113.43;host=\"[2001:db8::666]\"") == ProtoAndHost{std::nullopt, "[2001:db8::666]"s});
     REQUIRE(rousette::http::parseForwardedHeader("for=\"[2001:db8::1]:4711\";proto=https;host=\"example.net:8443\"") == ProtoAndHost{"https"s, "example.net:8443"s});
     REQUIRE(rousette::http::parseForwardedHeader("for=192.0.2.60;by=203.0.113.43;host=[2001:db8::666]") == ProtoAndHost{});
@@ -102,7 +102,10 @@ TEST_CASE("Get Host from forwarded")
     REQUIRE(rousette::http::parseForwardedHeader("for=\"[2001:db8::1]\";host=[2001:db8::2]:8080;proto=http") == ProtoAndHost{});
     REQUIRE(rousette::http::parseForwardedHeader("for=_21L3Efvs;host=\"10.0.0.134\";proto=http") == ProtoAndHost{"http"s, "10.0.0.134"s});
     REQUIRE(rousette::http::parseForwardedHeader("by=_hidden;for=_21L3Efvs;host=\"10.0.0.134\";proto=http") == ProtoAndHost{"http"s, "10.0.0.134"s});
-    REQUIRE(rousette::http::parseForwardedHeader("for=_xyz;proto=https;host=example.net, for=_21L3Efvs;host=\"10.0.0.134\";proto=http") == ProtoAndHost{"https"s, "example.net"s});
+    REQUIRE(rousette::http::parseForwardedHeader("for=_xyz;proto=https;host=example.net, for=_21L3Efvs;host=\"10.0.0.134\";proto=http") == ProtoAndHost{"http"s, "10.0.0.134"s});
+    // only the last element, added by the trusted proxy, is used; the earlier ones may come from the client
+    REQUIRE(rousette::http::parseForwardedHeader("proto=https;host=evil.example, for=_21L3Efvs") == ProtoAndHost{});
+    REQUIRE(rousette::http::parseForwardedHeader("proto=https;host=evil.example, for=_21L3Efvs;proto=http") == ProtoAndHost{"http"s, std::nullopt});
     REQUIRE(rousette::http::parseForwardedHeader("For=192.0.2.60;Proto=https;HOST=\"Example.NET:8443\"") == ProtoAndHost{"https"s, "Example.NET:8443"s});
     REQUIRE(rousette::http::parseForwardedHeader("host=first.example;HOST=second.example;proto=http") == ProtoAndHost{"http"s, "first.example"s});
     REQUIRE(rousette::http::parseForwardedHeader("HOST=first.example;host=second.example;proto=http") == ProtoAndHost{"http"s, "first.example"s});
