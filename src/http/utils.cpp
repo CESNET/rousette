@@ -129,6 +129,27 @@ std::vector<std::string> parseAcceptHeader(const std::string& headerValue)
     return res;
 }
 
+namespace {
+/** @short Is this a valid value of the Host header, i.e., uri-host [ ":" port ]? (RFC 9110, sec. 7.2 and RFC 3986, sec. 3.2.2) */
+bool isValidHost(const std::string& host)
+{
+    namespace x3 = boost::spirit::x3;
+
+    const auto digit = x3::char_("0-9");
+    const auto hexdig = x3::char_("0-9a-fA-F");
+    const auto unreserved = x3::char_("a-zA-Z0-9") | x3::char_('-') | x3::char_("._~");
+    const auto subDelims = x3::char_("!$&'()*+,;=");
+    const auto pctEncoded = x3::char_('%') >> hexdig >> hexdig;
+
+    // The IP-literal is not checked for being a valid IPv6 address, only for characters that cannot alter the structure of the URL
+    const auto ipLiteral = x3::char_('[') >> +(hexdig | x3::char_(':') | x3::char_('.')) >> x3::char_(']');
+    const auto regName = +(unreserved | pctEncoded | subDelims);
+    const auto hostGrammar = (ipLiteral | regName) >> -(x3::char_(':') >> *digit);
+
+    return x3::parse(std::begin(host), std::end(host), hostGrammar >> x3::eoi);
+}
+}
+
 ProtoAndHost parseForwardedHeader(const std::string& headerValue)
 {
     namespace x3 = boost::spirit::x3;
@@ -155,10 +176,15 @@ ProtoAndHost parseForwardedHeader(const std::string& headerValue)
     /* Every proxy appends its own element, so only the last one comes from the trusted reverse proxy in front of us.
      * The earlier ones may have been sent by the client. (RFC 7239, sec. 4 and 8.1) */
     const auto& lastElement = forwardedKvPairs.back();
+    // The values end up in URLs that we generate, so they must be what they claim to be.
     if (auto it = lastElement.find("proto"); it != lastElement.end()) {
-        res.proto = it->second;
+        auto proto = it->second;
+        std::transform(proto.begin(), proto.end(), proto.begin(), ::tolower);
+        if (proto == "http" || proto == "https") {
+            res.proto = proto;
+        }
     }
-    if (auto it = lastElement.find("host"); it != lastElement.end()) {
+    if (auto it = lastElement.find("host"); it != lastElement.end() && isValidHost(it->second)) {
         res.host = it->second;
     }
 

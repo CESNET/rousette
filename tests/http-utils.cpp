@@ -81,7 +81,7 @@ TEST_CASE("Get Host from forwarded")
     REQUIRE(rousette::http::parseForwardedHeader("for=192.0.2.60;proto=http;host=example.net;by=203.0.113.43") == ProtoAndHost{"http"s, "example.net"s});
     REQUIRE(rousette::http::parseForwardedHeader("for=192.0.2.60;proto=https;by=203.0.113.43;host=example.net") == ProtoAndHost{"https"s, "example.net"s});
     REQUIRE(rousette::http::parseForwardedHeader("for=192.0.2.60;by=203.0.113.43;host=192.0.2.1") == ProtoAndHost{std::nullopt, "192.0.2.1"s});
-    REQUIRE(rousette::http::parseForwardedHeader("for=192.0.2.60;proto=http;by=203.0.113.43;host=\"::1\"") == ProtoAndHost{"http", "::1"s});
+    REQUIRE(rousette::http::parseForwardedHeader("for=192.0.2.60;proto=http;by=203.0.113.43;host=\"::1\"") == ProtoAndHost{"http", std::nullopt});
     REQUIRE(rousette::http::parseForwardedHeader("for=192.0.2.60;proto=https;by=203.0.113.43;host=\"::1\", proto=http;host=192.0.2.1;for=192.0.2.61") == ProtoAndHost{"http"s, "192.0.2.1"s});
     REQUIRE(rousette::http::parseForwardedHeader("for=192.0.2.60;by=203.0.113.43;host=\"[2001:db8::666]\"") == ProtoAndHost{std::nullopt, "[2001:db8::666]"s});
     REQUIRE(rousette::http::parseForwardedHeader("for=\"[2001:db8::1]:4711\";proto=https;host=\"example.net:8443\"") == ProtoAndHost{"https"s, "example.net:8443"s});
@@ -112,4 +112,21 @@ TEST_CASE("Get Host from forwarded")
     REQUIRE(rousette::http::parseForwardedHeader("host=first.example;proto=http;PROTO=https") == ProtoAndHost{"http"s, "first.example"s});
     REQUIRE(rousette::http::parseForwardedHeader("host=proto=https") == ProtoAndHost{});
     REQUIRE(rousette::http::parseForwardedHeader("") == ProtoAndHost{});
+
+    // only http and https, case-insensitive
+    REQUIRE(rousette::http::parseForwardedHeader("proto=HTTPS;host=example.net") == ProtoAndHost{"https"s, "example.net"s});
+    REQUIRE(rousette::http::parseForwardedHeader("proto=javascript;host=example.net") == ProtoAndHost{std::nullopt, "example.net"s});
+    REQUIRE(rousette::http::parseForwardedHeader("proto=\"\";host=example.net") == ProtoAndHost{std::nullopt, "example.net"s});
+
+    // host must follow the Host header syntax (RFC 9110, sec. 7.2)
+    REQUIRE(rousette::http::parseForwardedHeader("proto=http;host=\"evil.example/x?\"") == ProtoAndHost{"http"s, std::nullopt});
+    REQUIRE(rousette::http::parseForwardedHeader("proto=http;host=\"user@example.net\"") == ProtoAndHost{"http"s, std::nullopt});
+    REQUIRE(rousette::http::parseForwardedHeader("proto=http;host=\"example.net:80a\"") == ProtoAndHost{"http"s, std::nullopt});
+    REQUIRE(rousette::http::parseForwardedHeader("proto=http;host=\"exa mple.net\"") == ProtoAndHost{"http"s, std::nullopt});
+    REQUIRE(rousette::http::parseForwardedHeader("proto=http;host=\"\xff\"") == ProtoAndHost{"http"s, std::nullopt});
+    REQUIRE(rousette::http::parseForwardedHeader("proto=http;host=\"\"") == ProtoAndHost{"http"s, std::nullopt});
+    REQUIRE(rousette::http::parseForwardedHeader("proto=http;host=\"[2001:db8::2\"") == ProtoAndHost{"http"s, std::nullopt});
+    REQUIRE(rousette::http::parseForwardedHeader("proto=http;host=\"[example.net]\"") == ProtoAndHost{"http"s, std::nullopt});
+    REQUIRE(rousette::http::parseForwardedHeader("proto=http;host=\"ex%41mple.net\"") == ProtoAndHost{"http"s, "ex%41mple.net"s});
+    REQUIRE(rousette::http::parseForwardedHeader("proto=http;host=\"[::1]:\"") == ProtoAndHost{"http"s, "[::1]:"s});
 }
