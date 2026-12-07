@@ -253,6 +253,7 @@ TEST_CASE("URI path parser")
                  {"/restconf/data/foo:list=A%2", 26, "two hex digits"},
                  {"/restconf/data/foo:list=A%2,", 26, "two hex digits"},
                  {"/restconf/data/foo:bar/list1=%%", 30, "two hex digits"},
+                 {"/restconf/data/foo:list=A%00Z", 26, "two hex digits other than 00"},
                  {"/restconf/data/foo:bar/list1=module:smth", 35, "eoi"},
                  {"/restconf/data/foo:bar/", 23, "identifier"},
                  {"/restconf/data/ foo : bar", 15, "resource path"},
@@ -855,6 +856,7 @@ TEST_CASE("URI path parser")
             QUERY_PARAMS_SYNTAX_ERROR(parseQueryParams("filter=/example:mod/statistics[errors>0]&"), 41, "query parameter");
             QUERY_PARAMS_SYNTAX_ERROR(parseQueryParams("filter=/example:mod[name='&amp;']"), 27, "query parameter");
             REQUIRE(parseQueryParams("filter=/example:mod[name='%26']&depth=1") == QueryParams{{"filter", "/example:mod[name='&']"s}, {"depth", 1u}});
+            QUERY_PARAMS_SYNTAX_ERROR(parseQueryParams("filter=/example:mod[name='%00']"), 27, "two hex digits other than 00");
             REQUIRE(parseQueryParams("start-time=2023-01-01T00:00:00.23232Z") == QueryParams{{"start-time", "2023-01-01T00:00:00.23232Z"}});
             REQUIRE(parseQueryParams("start-time=2023-01-01T12:30:00+01:00") == QueryParams{{"start-time", "2023-01-01T12:30:00+01:00"}});
             REQUIRE(parseQueryParams("start-time=2023-01-01T23:59:59.123-05:00") == QueryParams{{"start-time", "2023-01-01T23:59:59.123-05:00"}});

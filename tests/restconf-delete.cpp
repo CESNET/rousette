@@ -95,6 +95,28 @@ TEST_CASE("deleting data")
         REQUIRE(httpDelete(RESTCONF_DATA_ROOT "/example:two-leafs/a", {AUTH_ROOT}) == Response{204, noContentTypeHeaders, ""});
     }
 
+    SECTION("NUL in a list key")
+    {
+        REQUIRE(httpDelete(RESTCONF_DATA_ROOT "/example:top-level-list=a%00b", {AUTH_ROOT}) == Response{400, jsonHeaders, R"({
+  "ietf-restconf:errors": {
+    "error": [
+      {
+        "error-type": "protocol",
+        "error-tag": "invalid-value",
+        "error-message": "Syntax error in URI (path) at position 40: expected two hex digits other than 00",
+        "error-info": {
+          "rousette:uri-error": {
+            "offset": 40,
+            "expected-token": "two hex digits other than 00"
+          }
+        }
+      }
+    ]
+  }
+}
+)"});
+    }
+
     SECTION("container")
     {
         EXPECT_CHANGE(
