@@ -620,14 +620,21 @@ TEST_CASE("reading data")
   }
 }
 )"});
-        REQUIRE(get(RESTCONF_DATA_ROOT "/ietf-system:system", {{"accept", "blabla"}}) == Response{200, jsonHeaders, R"({
-  "ietf-system:system": {
-    "contact": "contact",
-    "hostname": "hostname",
-    "location": "location"
+        for (const std::string accept : {"blabla", "application/yang-data+json;q=0"}) {
+            CAPTURE(accept);
+            REQUIRE(get(RESTCONF_DATA_ROOT "/ietf-system:system", {{"accept", accept}}) == Response{406, jsonHeaders, R"({
+  "ietf-restconf:errors": {
+    "error": [
+      {
+        "error-type": "application",
+        "error-tag": "operation-not-supported",
+        "error-message": "No requested format supported"
+      }
+    ]
   }
 }
 )"});
+        }
         REQUIRE(get(RESTCONF_DATA_ROOT "/ietf-system:system", {{"accept", "*/*"}}) == Response{200, jsonHeaders, R"({
   "ietf-system:system": {
     "contact": "contact",
