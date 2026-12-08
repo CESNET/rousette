@@ -68,18 +68,13 @@ std::optional<std::string> requestMediaType(const nghttp2::asio_http2::header_ma
  */
 DataFormat chooseDataEncoding(const nghttp2::asio_http2::header_map& headers)
 {
-    std::vector<std::string> acceptTypes;
     std::optional<std::string> contentType = requestMediaType(headers);
-
-    if (auto value = http::getHeaderValue(headers, "accept")) {
-        acceptTypes = http::parseAcceptHeader(*value);
-    }
 
     std::optional<libyang::DataFormat> resAccept;
     std::optional<libyang::DataFormat> resContentType;
 
-    if (!acceptTypes.empty()) {
-        for (const auto& mediaType : acceptTypes) {
+    if (auto value = http::getHeaderValue(headers, "accept")) {
+        for (const auto& mediaType : http::parseAcceptHeader(*value)) {
             if (auto type = dataTypeFromMimeType(mediaType, MimeTypeWildcards::ALLOWED)) {
                 resAccept = *type;
                 break;
