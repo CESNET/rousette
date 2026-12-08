@@ -50,13 +50,13 @@ void SseProxyEndpoint::replaceFeeds(std::vector<SourceSubscription> sources)
         std::list<Feed> toDelete;
         toDelete.splice(toDelete.end(), m_feeds); // move nodes from m_feeds, splice() does not reallocate addresses
         deleteLater(m_io, std::move(toDelete));
-    }
 
-    // Each feed's broadcaster drains from construction and forwards notifications into the shared signal.
-    // The signal has no receivers yet, which is intentional: this is a live stream, so notifications arriving
-    // before any client connects are dropped rather than buffered.
-    for (auto& source : sources) {
-        m_feeds.emplace_back(std::move(source), m_io, events(), m_processEventMutex);
+        // Each feed's broadcaster drains from construction and forwards notifications into the shared signal.
+        // The signal has no receivers yet, which is intentional: this is a live stream, so notifications arriving
+        // before any client connects are dropped rather than buffered.
+        for (auto& source : sources) {
+            m_feeds.emplace_back(std::move(source), m_io, events(), m_processEventMutex);
+        }
     }
 }
 
