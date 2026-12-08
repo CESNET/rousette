@@ -93,7 +93,6 @@ add_library(rousette-http STATIC
 target_link_libraries(rousette-http PUBLIC spdlog::spdlog PkgConfig::nghttp2 ssl crypto)
 
 add_library(rousette-sysrepo STATIC
-    src/sr/AllEvents.cpp
     src/sr/OpticalEvents.cpp
 )
 target_link_libraries(rousette-sysrepo PUBLIC spdlog::spdlog PkgConfig::SYSREPO-CPP PkgConfig::LIBYANG-CPP)
