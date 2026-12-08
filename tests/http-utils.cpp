@@ -74,6 +74,21 @@ TEST_CASE("Accept header")
     };
 }
 
+TEST_CASE("Content-Type header")
+{
+    for (const auto& [input, expected] : {
+             std::pair<std::string, std::optional<std::string>>{"application/yang-data+json", "application/yang-data+json"},
+             {"Application/YANG-Data+JSON; Charset=utf-8", "application/yang-data+json"},
+             {"application/yang-data+json;q=0", "application/yang-data+json"},
+             {"text/plain, application/yang-data+xml", "application/yang-data+xml"},
+             {"invalidtype", std::nullopt},
+             {"", std::nullopt},
+         }) {
+        CAPTURE(input);
+        REQUIRE(rousette::http::parseContentTypeHeader(input) == expected);
+    }
+}
+
 TEST_CASE("Get Host from forwarded")
 {
     using rousette::http::ProtoAndHost;

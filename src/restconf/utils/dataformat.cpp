@@ -1,5 +1,4 @@
 #include <boost/algorithm/string.hpp>
-#include <spdlog/spdlog.h>
 #include <stdexcept>
 #include <vector>
 #include "http/utils.hpp"
@@ -58,14 +57,7 @@ std::optional<libyang::DataFormat> dataTypeFromMimeType(std::string mime, MimeTy
 std::optional<std::string> requestMediaType(const nghttp2::asio_http2::header_map& headers)
 {
     if (auto value = http::getHeaderValue(headers, "content-type")) {
-        auto contentTypes = http::parseAcceptHeader(*value); // content type doesn't have the same syntax as accept but content-type is a singleton object similar to those in accept header (RFC 9110) so this should be fine
-
-        if (contentTypes.size() > 1) {
-            spdlog::trace("Multiple content-type entries found");
-        }
-        if (!contentTypes.empty()) {
-            return contentTypes.back(); // RFC 9110: Recipients often attempt to handle this error by using the last syntactically valid member of the list
-        }
+        return http::parseContentTypeHeader(*value);
     }
 
     return std::nullopt;

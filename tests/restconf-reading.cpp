@@ -594,6 +594,12 @@ TEST_CASE("reading data")
   }
 }
 )"});
+        REQUIRE(get(RESTCONF_DATA_ROOT "/ietf-system:system", {{"content-type", "application/yang-data+xml;q=0"}}) == Response{200, xmlHeaders, R"(<system xmlns="urn:ietf:params:xml:ns:yang:ietf-system">
+  <contact>contact</contact>
+  <hostname>hostname</hostname>
+  <location>location</location>
+</system>
+)"});
         REQUIRE(get(RESTCONF_DATA_ROOT "/ietf-system:system", {{"accept", "application/yang-data+xml"}}) == Response{200, xmlHeaders, R"(<system xmlns="urn:ietf:params:xml:ns:yang:ietf-system">
   <contact>contact</contact>
   <hostname>hostname</hostname>
