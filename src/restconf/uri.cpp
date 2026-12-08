@@ -542,6 +542,10 @@ SchemaNodeAndPath asLibyangPath(const libyang::Context& ctx, const std::vector<P
             } catch (const libyang::Error& e) {
                 throw ErrorResponse(400, "application", "operation-failed", e.what());
             }
+
+            if (!isModuleTopLevelNode(*currentNode)) {
+                throw ErrorResponse(400, "application", "operation-failed", "'"s + currentNode->path() + "' is not a data resource");
+            }
         }
 
         res += "/" + maybeQualified(*currentNode);
@@ -754,6 +758,21 @@ std::set<std::string> allowedHttpMethodsForUri(const libyang::Context& ctx, cons
     }
 
     return allowedHttpMethods;
+}
+
+/** @brief Is the node a top-level node defined by its module (a data node, RPC or notification)?
+ *
+ * Context::findPath() and the data parser also return top-level nodes of yang-data extension instances, such as a YANG patch, which are not.
+ */
+bool isModuleTopLevelNode(const libyang::SchemaNode& node)
+{
+    for (const auto& moduleNode : node.module().childInstantiables()) {
+        if (moduleNode == node) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 /** @brief Traverses the AST of the fields input expression and collects all the possible paths

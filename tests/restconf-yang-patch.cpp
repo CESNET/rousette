@@ -110,6 +110,40 @@ TEST_CASE("YANG patch")
         REQUIRE(post(RESTCONF_DATA_ROOT, {AUTH_ROOT, CONTENT_TYPE_YANG_PATCH_JSON}, body) == yangPatchOnlyWithPatch);
         REQUIRE(post(RESTCONF_OPER_ROOT "/example:test-rpc", {AUTH_ROOT, CONTENT_TYPE_YANG_PATCH_JSON}, body) == yangPatchOnlyWithPatch);
         REQUIRE(get(RESTCONF_DATA_ROOT "/example:top-level-leaf", {AUTH_ROOT, CONTENT_TYPE_YANG_PATCH_JSON}) == yangPatchOnlyWithPatch);
+
+        // ...and the same body sent as plain data (yang-data+json) is not datastore content, it must not replace the datastore
+        const auto notDatastoreData = Response{400, jsonHeaders, R"({
+  "ietf-restconf:errors": {
+    "error": [
+      {
+        "error-type": "protocol",
+        "error-tag": "unknown-element",
+        "error-path": "/ietf-yang-patch:yang-patch",
+        "error-message": "Node is not datastore data."
+      }
+    ]
+  }
+}
+)"};
+        REQUIRE(put(RESTCONF_DATA_ROOT, {AUTH_ROOT, CONTENT_TYPE_JSON}, body) == notDatastoreData);
+        REQUIRE(patch(RESTCONF_DATA_ROOT, {AUTH_ROOT, CONTENT_TYPE_JSON}, body) == notDatastoreData);
+        REQUIRE(post(RESTCONF_DATA_ROOT, {AUTH_ROOT, CONTENT_TYPE_JSON}, body) == notDatastoreData);
+
+        // ...nor a data resource
+        const auto notDataResource = Response{400, jsonHeaders, R"({
+  "ietf-restconf:errors": {
+    "error": [
+      {
+        "error-type": "application",
+        "error-tag": "operation-failed",
+        "error-message": "'/ietf-yang-patch:yang-patch' is not a data resource"
+      }
+    ]
+  }
+}
+)"};
+        REQUIRE(get(RESTCONF_DATA_ROOT "/ietf-yang-patch:yang-patch", {AUTH_ROOT}) == notDataResource);
+        REQUIRE(put(RESTCONF_DATA_ROOT "/ietf-yang-patch:yang-patch", {AUTH_ROOT, CONTENT_TYPE_JSON}, body) == notDataResource);
     }
 
     // Create multiple things
