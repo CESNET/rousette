@@ -51,11 +51,12 @@ std::string peer_from_request(const nghttp2::asio_http2::server::request& req)
     return peer;
 }
 
-/** @short Returns a vector of media types (strings) parsed from accept header sorted by preference (quality) descending (excluding q=0 entries)
+namespace {
+/** @short Parses a list of media types with parameters, as in the Accept header. The type, subtype and parameter names are lowercased.
  *
- * @return empty vector for invalid header values, otherwise sorted vector by quality descending (also order is kept for same quality entries)
+ * @return nullopt for invalid header values
  */
-std::vector<std::string> parseAcceptHeader(const std::string& headerValue)
+std::optional<std::vector<MediaType>> parseMediaTypes(const std::string& headerValue)
 {
     namespace x3 = boost::spirit::x3;
 
@@ -81,7 +82,7 @@ std::vector<std::string> parseAcceptHeader(const std::string& headerValue)
 
     std::vector<MediaType> mediaTypes;
     if (!x3::parse(iter, end, acceptGrammar >> x3::omit[*x3::space] >> x3::eoi, mediaTypes)) {
-        return {};
+        return std::nullopt;
     }
 
     // The type, subtype, and parameter name tokens are case-insensitive. (RFC 7231, sec 3.1.1.1)
@@ -90,7 +91,27 @@ std::vector<std::string> parseAcceptHeader(const std::string& headerValue)
         std::transform(e.mime.mediaSubtype.begin(), e.mime.mediaSubtype.end(), e.mime.mediaSubtype.begin(), ::tolower);
         for (auto& param : e.parameters) {
             std::transform(param.first.begin(), param.first.end(), param.first.begin(), ::tolower);
+        }
+    }
 
+    return mediaTypes;
+}
+}
+
+/** @short Returns a vector of media types (strings) parsed from accept header sorted by preference (quality) descending (excluding q=0 entries)
+ *
+ * @return empty vector for invalid header values, otherwise sorted vector by quality descending (also order is kept for same quality entries)
+ */
+std::vector<std::string> parseAcceptHeader(const std::string& headerValue)
+{
+    auto parsed = parseMediaTypes(headerValue);
+    if (!parsed) {
+        return {};
+    }
+    auto& mediaTypes = *parsed;
+
+    for (const auto& e : mediaTypes) {
+        for (const auto& param : e.parameters) {
             if (param.first == "q") {
                 try {
                     std::stod(param.second); // if q parameter contains an number not representable as a double then the header is invalid
@@ -129,6 +150,25 @@ std::vector<std::string> parseAcceptHeader(const std::string& headerValue)
         return e.mime.mediaType + "/" + e.mime.mediaSubtype;
     });
     return res;
+}
+
+/** @short Returns the media type (a string) from the Content-Type header
+ *
+ * Content-Type is a single media type. A list is an error, but the last one is used as recipients often do (RFC 9110, sec. 8.3).
+ *
+ * @return nullopt for invalid header values
+ */
+std::optional<std::string> parseContentTypeHeader(const std::string& headerValue)
+{
+    auto mediaTypes = parseMediaTypes(headerValue);
+    if (!mediaTypes) {
+        return std::nullopt;
+    }
+
+    if (mediaTypes->size() > 1) {
+        spdlog::trace("Multiple content-type entries found");
+    }
+    return mediaTypes->back().mime.mediaType + "/" + mediaTypes->back().mime.mediaSubtype;
 }
 
 namespace {
