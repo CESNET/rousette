@@ -591,11 +591,12 @@ void processActionOrRPC(std::shared_ptr<RequestContext> requestCtx, const std::c
     auto envelope = ctx.newOpaqueJSON({rpcNode->schema().module().name(), rpcNode->schema().module().name(), "output"}, std::nullopt);
     envelope->insertChild(*responseNode);
 
+    auto body = envelope->printStr(requestCtx->dataFormat.response, libyang::PrintFlags::Siblings | libyang::PrintFlags::EmptyContainers).value_or("");
     requestCtx->res.write_head(200, {
                                         contentType(requestCtx->dataFormat.response),
                                         CORS,
                                     });
-    requestCtx->res.end(envelope->printStr(requestCtx->dataFormat.response, libyang::PrintFlags::Siblings | libyang::PrintFlags::EmptyContainers).value_or(""));
+    requestCtx->res.end(body);
 }
 
 void processPost(std::shared_ptr<RequestContext> requestCtx, const std::chrono::milliseconds timeout)
@@ -750,8 +751,9 @@ void processYangPatchImpl(const std::shared_ptr<RequestContext>& requestCtx, con
     yangPatchStatus.newPath("/ietf-yang-patch:yang-patch-status/patch-id", patchId);
     yangPatchStatus.newPath("/ietf-yang-patch:yang-patch-status/ok", std::nullopt);
 
+    auto body = yangPatchStatus.printStr(requestCtx->dataFormat.response, libyang::PrintFlags::Siblings).value_or("");
     requestCtx->res.write_head(200, {contentType(requestCtx->dataFormat.response), CORS});
-    requestCtx->res.end(yangPatchStatus.printStr(requestCtx->dataFormat.response, libyang::PrintFlags::Siblings).value_or(""));
+    requestCtx->res.end(body);
 }
 
 void processYangPatch(std::shared_ptr<RequestContext> requestCtx, const std::chrono::milliseconds timeout)
@@ -1159,13 +1161,14 @@ Server::Server(
             authorizeRequest(nacm, sess, req);
 
             if (auto mod = asYangModule(sess.getContext(), req.uri().path); mod && hasAccessToYangSchema(sess, *mod)) {
+                auto body = std::visit([](auto&& arg) { return arg.printStr(libyang::SchemaOutputFormat::Yang); }, *mod);
                 res.write_head(
                     200,
                     {
                         contentType("application/yang"),
                         CORS,
                     });
-                res.end(std::visit([](auto&& arg) { return arg.printStr(libyang::SchemaOutputFormat::Yang); }, *mod));
+                res.end(body);
                 return;
             } else {
                 res.write_head(404, {TEXT_PLAIN, CORS});
@@ -1211,12 +1214,14 @@ Server::Server(
                 switch (restconfRequest.type) {
                 case RestconfRequest::Type::RestconfRoot:
                 case RestconfRequest::Type::YangLibraryVersion:
-                case RestconfRequest::Type::ListRPC:
+                case RestconfRequest::Type::ListRPC: {
+                    auto body = apiResource(sess.getContext(), restconfRequest.type, dataFormat.response)
+                                    .printStr(dataFormat.response, libyang::PrintFlags::Siblings | libyang::PrintFlags::EmptyContainers)
+                                    .value_or("");
                     res.write_head(200, {contentType(dataFormat.response), CORS});
-                    res.end(apiResource(sess.getContext(), restconfRequest.type, dataFormat.response)
-                                 .printStr(dataFormat.response, libyang::PrintFlags::Siblings | libyang::PrintFlags::EmptyContainers)
-                                 .value_or(""));
+                    res.end(body);
                     break;
+                }
 
                 case RestconfRequest::Type::GetData: {
                     sess.switchDatastore(restconfRequest.datastore.value_or(sysrepo::Datastore::Operational));
@@ -1247,17 +1252,18 @@ Server::Server(
                     }
 
                     if (auto data = sess.getData(xpath, maxDepth, getOptions, timeout); data) {
+                        auto urlPrefix = http::parseUrlPrefix(req.header());
+                        data = replaceYangLibraryLocations(urlPrefix, yangSchemaRoot, *data);
+                        data = replaceStreamLocations(urlPrefix, *data);
+                        auto body = data->printStr(dataFormat.response, libyangPrintFlags(*data, restconfRequest.path, withDefaults)).value_or("");
+
                         res.write_head(
                             200,
                             {
                                 contentType(dataFormat.response),
                                 CORS,
                             });
-
-                        auto urlPrefix = http::parseUrlPrefix(req.header());
-                        data = replaceYangLibraryLocations(urlPrefix, yangSchemaRoot, *data);
-                        data = replaceStreamLocations(urlPrefix, *data);
-                        res.end(data->printStr(dataFormat.response, libyangPrintFlags(*data, restconfRequest.path, withDefaults)).value_or(""));
+                        res.end(body);
                     } else {
                         throw ErrorResponse(404, "application", "invalid-value", "No data from sysrepo.");
                     }
