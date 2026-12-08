@@ -8,6 +8,7 @@
 #include <nghttp2/asio_http2.h>
 #include <spdlog/spdlog.h>
 #include <sysrepo-cpp/utils/utils.hpp>
+#include "http/utils.hpp"
 #include "restconf/Server.h"
 #include "tests/aux-utils.h"
 #include "tests/event_watchers.h"
@@ -83,6 +84,52 @@ TEST_CASE("writing data")
   }
 }
 )"});
+        }
+
+        SECTION("Body size limit")
+        {
+            const std::string body = R"({"example:top-level-leaf": "str"})";
+            const auto tooBig = R"({
+  "ietf-restconf:errors": {
+    "error": [
+      {
+        "error-type": "protocol",
+        "error-tag": "too-big",
+        "error-message": "Request body is too big."
+      }
+    ]
+  }
+}
+)";
+
+            // the limit itself is fine
+            EXPECT_CHANGE(CREATED("/example:top-level-leaf", "str"));
+            REQUIRE(put(RESTCONF_DATA_ROOT "/example:top-level-leaf", {AUTH_ROOT, CONTENT_TYPE_JSON}, body + std::string(rousette::http::maxRequestBodySize - body.size(), ' ')) == Response{201, noContentTypeHeaders, ""});
+
+            // one byte over the limit, the client does not announce the size
+            REQUIRE(put(RESTCONF_DATA_ROOT "/example:top-level-leaf", {AUTH_ROOT, CONTENT_TYPE_JSON}, body + std::string(rousette::http::maxRequestBodySize - body.size() + 1, ' ')) == Response{413, jsonHeaders, tooBig});
+
+            // the announced size is over the limit
+            REQUIRE(put(RESTCONF_DATA_ROOT "/example:top-level-leaf", {AUTH_ROOT, CONTENT_TYPE_JSON, {"content-length", std::to_string(rousette::http::maxRequestBodySize + 1)}}, body + std::string(rousette::http::maxRequestBodySize - body.size() + 1, ' ')) == Response{413, jsonHeaders, tooBig});
+        }
+
+        SECTION("Invalid Content-Length")
+        {
+            // nghttp2 resets the stream on its own, before the request gets to us if the value is malformed, otherwise once the body arrives
+            std::string body = R"({"example:top-level-leaf": "str"})";
+            std::string contentLength;
+
+            SECTION("malformed") { contentLength = "23b"; }
+            SECTION("shorter") { contentLength = std::to_string(body.size() - 1); }
+            SECTION("longer") { contentLength = std::to_string(body.size() + 1); }
+            SECTION("within the limit, the body over it")
+            {
+                contentLength = std::to_string(body.size());
+                body += std::string(rousette::http::maxRequestBodySize, ' ');
+            }
+
+            REQUIRE_THROWS_WITH(put(RESTCONF_DATA_ROOT "/example:top-level-leaf", {AUTH_ROOT, CONTENT_TYPE_JSON, {"content-length", contentLength}}, body),
+                                "HTTP stream closed without a response: PROTOCOL_ERROR");
         }
 
         SECTION("Create and modify a leaf")

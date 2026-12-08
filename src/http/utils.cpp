@@ -9,6 +9,8 @@
 #include <boost/fusion/adapted/struct/adapt_struct.hpp>
 #include <boost/lexical_cast.hpp>
 #include <boost/spirit/home/x3.hpp>
+#include <charconv>
+#include <spdlog/spdlog.h>
 #include "http/utils.hpp"
 
 namespace {
@@ -213,5 +215,44 @@ std::optional<std::string> parseUrlPrefix(const nghttp2::asio_http2::header_map&
     }
 
     return std::nullopt;
+}
+
+/** @short Collect the request body and trigger the callback once completed. Handles too big bodies.
+ *
+ * A body larger than maxSize is rejected via onTooBig callback, either right away if Content-Length says so,
+ * or once the received data cross the limit. The rest of such a body is ignored.
+ */
+void readBody(const nghttp2::asio_http2::server::request& req, std::size_t maxSize, std::function<void(std::string)> onComplete, std::function<void()> onTooBig)
+{
+    if (auto it = req.header().find("content-length"); it != req.header().end()) {
+        const auto& value = it->second.value;
+        std::size_t length;
+        auto [_, ec] = std::from_chars(value.data(), value.data() + value.size(), length);
+        if (ec != std::errc{} || length > maxSize) {
+            onTooBig();
+            return;
+        }
+    }
+
+    req.on_data([maxSize, onComplete = std::move(onComplete), onTooBig = std::move(onTooBig), peer = peer_from_request(req), body = std::string{}, tooBig = false](const uint8_t* data, std::size_t length) mutable {
+        if (tooBig) {
+            return;
+        }
+
+        if (length > 0) { // there are still some data to be read
+            if (body.size() + length > maxSize) {
+                tooBig = true;
+                body = std::string{};
+                onTooBig();
+                return;
+            }
+
+            body.append(reinterpret_cast<const char*>(data), length);
+            return;
+        }
+
+        spdlog::trace("{}: HTTP payload: {}", peer, body);
+        onComplete(std::move(body));
+    });
 }
 }
