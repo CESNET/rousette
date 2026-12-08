@@ -54,17 +54,9 @@ std::optional<libyang::DataFormat> dataTypeFromMimeType(std::string mime, MimeTy
     return std::nullopt;
 }
 
-/** @brief Chooses request and response data format w.r.t. accept/content-type http headers.
- * @throws ErrorResponse if invalid accept/content-type header found
- */
-DataFormat chooseDataEncoding(const nghttp2::asio_http2::header_map& headers)
+/** @brief Returns the media type from the content-type header, lowercase and without parameters. */
+std::optional<std::string> requestMediaType(const nghttp2::asio_http2::header_map& headers)
 {
-    std::vector<std::string> acceptTypes;
-    std::optional<std::string> contentType;
-
-    if (auto value = http::getHeaderValue(headers, "accept")) {
-        acceptTypes = http::parseAcceptHeader(*value);
-    }
     if (auto value = http::getHeaderValue(headers, "content-type")) {
         auto contentTypes = http::parseAcceptHeader(*value); // content type doesn't have the same syntax as accept but content-type is a singleton object similar to those in accept header (RFC 9110) so this should be fine
 
@@ -72,8 +64,23 @@ DataFormat chooseDataEncoding(const nghttp2::asio_http2::header_map& headers)
             spdlog::trace("Multiple content-type entries found");
         }
         if (!contentTypes.empty()) {
-            contentType = contentTypes.back(); // RFC 9110: Recipients often attempt to handle this error by using the last syntactically valid member of the list
+            return contentTypes.back(); // RFC 9110: Recipients often attempt to handle this error by using the last syntactically valid member of the list
         }
+    }
+
+    return std::nullopt;
+}
+
+/** @brief Chooses request and response data format w.r.t. accept/content-type http headers.
+ * @throws ErrorResponse if invalid accept/content-type header found
+ */
+DataFormat chooseDataEncoding(const nghttp2::asio_http2::header_map& headers)
+{
+    std::vector<std::string> acceptTypes;
+    std::optional<std::string> contentType = requestMediaType(headers);
+
+    if (auto value = http::getHeaderValue(headers, "accept")) {
+        acceptTypes = http::parseAcceptHeader(*value);
     }
 
     std::optional<libyang::DataFormat> resAccept;

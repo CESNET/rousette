@@ -922,8 +922,8 @@ libyang::PrintFlags libyangPrintFlags(const libyang::DataNode& dataNode, const s
 /* @brief Returns if the request should be treated as a YANG patch request */
 bool isYangPatch(const nghttp2::asio_http2::server::request& req)
 {
-    auto it = req.header().find("content-type");
-    return it != req.header().end() && (it->second.value == "application/yang-patch+xml" || it->second.value == "application/yang-patch+json");
+    auto mediaType = requestMediaType(req.header());
+    return mediaType == "application/yang-patch+xml" || mediaType == "application/yang-patch+json";
 }
 }
 

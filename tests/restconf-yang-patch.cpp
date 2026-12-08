@@ -77,6 +77,33 @@ TEST_CASE("YANG patch")
 </yang-patch-status>
 )"});
 
+    // media type is case-insensitive and can have parameters
+    for (const std::string contentType : {"Application/YANG-Patch+JSON", "application/yang-patch+json; charset=utf-8"}) {
+        CAPTURE(contentType);
+        EXPECT_CHANGE(MODIFIED("/example:top-level-leaf", contentType));
+        REQUIRE(patch(RESTCONF_DATA_ROOT, {AUTH_ROOT, {"content-type", contentType}}, std::string{R"({
+  "ietf-yang-patch:yang-patch" : {
+    "patch-id" : "patch",
+    "edit" : [
+      {
+        "edit-id" : "edit",
+        "operation" : "replace",
+        "target" : "/example:top-level-leaf",
+        "value" : {
+          "example:top-level-leaf" : ")"} + contentType + R"("
+        }
+      }
+    ]
+  }
+})") == Response{200, jsonHeaders, R"({
+  "ietf-yang-patch:yang-patch-status": {
+    "patch-id": "patch",
+    "ok": [null]
+  }
+}
+)"});
+    }
+
     // YANG patch is only for PATCH
     {
         const auto yangPatchOnlyWithPatch = Response{415, jsonHeaders, R"({
