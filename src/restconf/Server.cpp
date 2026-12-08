@@ -256,6 +256,21 @@ struct RequestContext {
     std::string payload;
 };
 
+/** @short Collect the request body and call onComplete once all of it has arrived, reject a body that is too big */
+void collectBody(const std::shared_ptr<RequestContext>& requestCtx, std::function<void()> onComplete)
+{
+    http::readBody(
+        requestCtx->req,
+        http::maxRequestBodySize,
+        [requestCtx, onComplete = std::move(onComplete)](std::string body) {
+            requestCtx->payload = std::move(body);
+            onComplete();
+        },
+        [requestCtx]() {
+            rejectWithError(requestCtx->sess.getContext(), requestCtx->dataFormat.response, requestCtx->req, requestCtx->res, 413, "protocol", "too-big", "Request body is too big.", std::nullopt);
+        });
+}
+
 void yangInsert(const libyang::Context& ctx, libyang::DataNode& listEntryNode, const std::string& where, const std::optional<queryParams::insert::PointParsed>& point)
 {
     auto modYang = *ctx.getModuleImplemented("yang");
@@ -1255,14 +1270,7 @@ Server::Server(
 
                     auto requestCtx = std::make_shared<RequestContext>(req, res, dataFormat, sess, restconfRequest);
 
-                    req.on_data([requestCtx, restconfRequest /* intentional copy */, timeout, peer=http::peer_from_request(req)](const uint8_t* data, std::size_t length) {
-                        if (length > 0) { // there are still some data to be read
-                            requestCtx->payload.append(reinterpret_cast<const char*>(data), length);
-                            return;
-                        }
-
-                        spdlog::trace("{}: HTTP payload: {}", peer, requestCtx->payload);
-
+                    collectBody(requestCtx, [requestCtx, restconfRequest /* intentional copy */, timeout]() {
                         if (restconfRequest.type == RestconfRequest::Type::CreateChildren) {
                             WITH_RESTCONF_EXCEPTIONS(processPost, rejectWithError)(requestCtx, timeout);
                         } else if (restconfRequest.type == RestconfRequest::Type::MergeData && isYangPatch(requestCtx->req)) {
@@ -1323,13 +1331,8 @@ Server::Server(
                 case RestconfRequest::Type::ExecuteInternal: {
                     auto requestCtx = std::make_shared<RequestContext>(req, res, dataFormat, sess, restconfRequest);
 
-                    req.on_data([this, requestCtx, timeout, peer=http::peer_from_request(req)](const uint8_t* data, std::size_t length) {
-                        if (length > 0) {
-                            requestCtx->payload.append(reinterpret_cast<const char*>(data), length);
-                        } else {
-                            spdlog::trace("{}: HTTP payload: {}", peer, requestCtx->payload);
-                            WITH_RESTCONF_EXCEPTIONS(processActionOrRPC, rejectWithError)(requestCtx, timeout, m_dynamicSubscriptions);
-                        }
+                    collectBody(requestCtx, [this, requestCtx, timeout]() {
+                        WITH_RESTCONF_EXCEPTIONS(processActionOrRPC, rejectWithError)(requestCtx, timeout, m_dynamicSubscriptions);
                     });
                     break;
                 }

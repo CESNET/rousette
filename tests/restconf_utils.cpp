@@ -67,14 +67,16 @@ Response clientRequest(const std::string& server_address,
                        const std::map<std::string, std::string>& headers,
                        const boost::posix_time::time_duration timeout)
 {
-    boost::asio::io_service io_service;
-    auto client = std::make_shared<ng_client::session>(io_service, server_address, server_port);
-
-    client->read_timeout(timeout);
-
+    // The callbacks write into these. When an exception escapes io_service.run(), the session is only destroyed
+    // together with the io_service's pending operations, and it invokes the callbacks then, so declare these first.
     std::ostringstream oss;
     ng::header_map resHeaders;
-    int statusCode;
+    std::optional<int> statusCode;
+    uint32_t closeCode = NGHTTP2_NO_ERROR;
+
+    boost::asio::io_service io_service;
+    auto client = std::make_shared<ng_client::session>(io_service, server_address, server_port);
+    client->read_timeout(timeout);
 
     client->on_connect([&](auto) {
         boost::system::error_code ec;
@@ -92,7 +94,8 @@ Response clientRequest(const std::string& server_address,
             statusCode = res.status_code();
             resHeaders = res.header();
         });
-        req->on_close([maybeClient = std::weak_ptr<ng_client::session>{client}](auto) {
+        req->on_close([&closeCode, maybeClient = std::weak_ptr<ng_client::session>{client}](uint32_t code) {
+            closeCode = code;
             if (auto client = maybeClient.lock()) {
                 client->shutdown();
             }
@@ -103,7 +106,11 @@ Response clientRequest(const std::string& server_address,
     });
     io_service.run();
 
-    return {statusCode, resHeaders, oss.str()};
+    if (!statusCode) {
+        throw std::runtime_error{"HTTP stream closed without a response: "s + nghttp2_http2_strerror(closeCode)};
+    }
+
+    return {*statusCode, resHeaders, oss.str()};
 }
 
 UniqueResource manageNacm(sysrepo::Session session)
