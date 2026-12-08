@@ -15,6 +15,7 @@ struct DataFormat {
     libyang::DataFormat response;
 };
 
+std::optional<std::string> requestMediaType(const nghttp2::asio_http2::header_map& headers);
 DataFormat chooseDataEncoding(const nghttp2::asio_http2::header_map& headers);
 std::string asMimeType(libyang::DataFormat dataFormat);
 bool mimeMatch(const std::string& providedMime, const std::string& applicationMime, MimeTypeWildcards wildcards);
