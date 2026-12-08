@@ -1157,6 +1157,10 @@ Server::Server(
 
                 auto restconfRequest = asRestconfRequest(sess.getContext(), req.method(), req.uri().raw_path, req.uri().raw_query);
 
+                if (isYangPatch(req) && restconfRequest.type != RestconfRequest::Type::MergeData) {
+                    throw ErrorResponse(415, "application", "operation-not-supported", "YANG patch is supported only with the PATCH method.");
+                }
+
                 switch (restconfRequest.type) {
                 case RestconfRequest::Type::RestconfRoot:
                 case RestconfRequest::Type::YangLibraryVersion:

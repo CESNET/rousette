@@ -77,6 +77,41 @@ TEST_CASE("YANG patch")
 </yang-patch-status>
 )"});
 
+    // YANG patch is only for PATCH
+    {
+        const auto yangPatchOnlyWithPatch = Response{415, jsonHeaders, R"({
+  "ietf-restconf:errors": {
+    "error": [
+      {
+        "error-type": "application",
+        "error-tag": "operation-not-supported",
+        "error-message": "YANG patch is supported only with the PATCH method."
+      }
+    ]
+  }
+}
+)"};
+        const auto body = R"({
+  "ietf-yang-patch:yang-patch" : {
+    "patch-id" : "patch",
+    "edit" : [
+      {
+        "edit-id" : "edit",
+        "operation" : "replace",
+        "target" : "/example:top-level-leaf",
+        "value" : {
+          "example:top-level-leaf" : "not applied"
+        }
+      }
+    ]
+  }
+})";
+        REQUIRE(put(RESTCONF_DATA_ROOT, {AUTH_ROOT, CONTENT_TYPE_YANG_PATCH_JSON}, body) == yangPatchOnlyWithPatch);
+        REQUIRE(post(RESTCONF_DATA_ROOT, {AUTH_ROOT, CONTENT_TYPE_YANG_PATCH_JSON}, body) == yangPatchOnlyWithPatch);
+        REQUIRE(post(RESTCONF_OPER_ROOT "/example:test-rpc", {AUTH_ROOT, CONTENT_TYPE_YANG_PATCH_JSON}, body) == yangPatchOnlyWithPatch);
+        REQUIRE(get(RESTCONF_DATA_ROOT "/example:top-level-leaf", {AUTH_ROOT, CONTENT_TYPE_YANG_PATCH_JSON}) == yangPatchOnlyWithPatch);
+    }
+
     // Create multiple things
     EXPECT_CHANGE(
         MODIFIED("/example:top-level-leaf", "whatever"),
