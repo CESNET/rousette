@@ -140,6 +140,28 @@ TEST_CASE("NETCONF notification streams")
         RUN_LOOP_WITH_EXCEPTIONS;
     }
 
+    SECTION("CR in a value does not start a new SSE line")
+    {
+        // The XML printer does not escape CR. It must not end up in the SSE stream unprefixed, it would start a new SSE field.
+        // An XML parser treats CR as LF anyway (XML 1.0, sec. 2.11).
+        netconfWatcher.setDataFormat(libyang::DataFormat::XML);
+        EXPECT_NOTIFICATION(R"({"example:eventA":{"message":"line1\u000Aevent: injected\u000Adata: injected\u000Aline4","progress":11}})", seqMod1);
+
+        PREPARE_LOOP_WITH_EXCEPTIONS
+
+        std::jthread notificationThread = std::jthread(wrap_exceptions_and_asio(bg, io, [&]() {
+            auto notifSession = sysrepo::Connection{}.sessionStart();
+            auto ctx = notifSession.getContext();
+
+            WAIT_UNTIL_SSE_CLIENT_REQUESTS;
+            SEND_NOTIFICATION(R"({"example:eventA":{"message":"line1\revent: injected\r\ndata: injected\nline4","progress":11}})");
+            waitForCompletionAndBitMore(seqMod1);
+        }));
+
+        SSEClient cli(io, SERVER_ADDRESS, SERVER_PORT, requestSent, netconfWatcher, "/streams/NETCONF/XML", {AUTH_ROOT});
+        RUN_LOOP_WITH_EXCEPTIONS;
+    }
+
     SECTION("Other methods")
     {
         REQUIRE(head("/streams/NETCONF/XML",  {AUTH_ROOT}) == Response{200, eventStreamHeaders, ""});

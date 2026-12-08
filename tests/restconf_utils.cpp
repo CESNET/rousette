@@ -241,8 +241,18 @@ void SSEClient::parseEvents(const RestconfNotificationWatcher& eventWatcher, con
     static const std::string dataPrefix = "data:";
     static const std::string ignorePrefix = ":";
 
+    // Lines end with CRLF, LF or CR [1]. Turn them all into LF, except for a CR at the very end whose LF might still be on its way.
+    // [1] https://html.spec.whatwg.org/multipage/server-sent-events.html#parsing-an-event-stream
+    for (std::size_t i = 0; (i = dataBuffer.find('\r', i)) != std::string::npos && i + 1 < dataBuffer.size();) {
+        if (dataBuffer[i + 1] == '\n') {
+            dataBuffer.erase(i, 1);
+        } else {
+            dataBuffer[i] = '\n';
+        }
+    }
+
     std::size_t pos = 0;
-    constexpr auto EVENT_SEPARATOR = "\n\n"; // FIXME: Not a production-ready code; does not deal with all possible newline combinations of CR and LF
+    constexpr auto EVENT_SEPARATOR = "\n\n";
 
     while ((pos = dataBuffer.find(EVENT_SEPARATOR)) != std::string::npos) {
         // extract event
@@ -259,8 +269,13 @@ void SSEClient::parseEvents(const RestconfNotificationWatcher& eventWatcher, con
             } else if (line.starts_with(ignorePrefix)) {
                 continue;
             } else if (line.starts_with(dataPrefix)) {
-                event += line.substr(dataPrefix.size());
+                auto value = line.substr(dataPrefix.size());
+                if (value.starts_with(' ')) {
+                    value.erase(0, 1);
+                }
+                event += value + '\n';
             } else if (line.empty() && !event.empty()) {
+                event.pop_back(); // the LF after the last data line
                 eventWatcher.dataEvent(event);
                 event.clear();
             } else if (line.empty()) {
