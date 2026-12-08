@@ -377,6 +377,75 @@ TEST_CASE("YANG patch")
 }
 )"});
 
+    // quotes in edit-id
+    REQUIRE(patch(RESTCONF_DATA_ROOT, {AUTH_ROOT, CONTENT_TYPE_YANG_PATCH_JSON}, R"({
+  "ietf-yang-patch:yang-patch" : {
+    "patch-id" : "patch",
+    "edit" : [
+      {
+        "edit-id" : "it's an edit",
+        "operation" : "merge",
+        "target" : "/example:nonexistent",
+        "value" : {
+          "example:nonexistent" : "x"
+        }
+      }
+    ]
+  }
+})") == Response{400, jsonHeaders, R"({
+  "ietf-yang-patch:yang-patch-status": {
+    "patch-id": "patch",
+    "edit-status": {
+      "edit": [
+        {
+          "edit-id": "it's an edit",
+          "errors": {
+            "error": [
+              {
+                "error-type": "protocol",
+                "error-tag": "invalid-value",
+                "error-message": "Validation failure: Can't parse data: LY_EVALID"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
+)"});
+
+    // an edit-id with both kinds of quotes cannot be used in a path, so the error is reported for the whole patch
+    REQUIRE(patch(RESTCONF_DATA_ROOT, {AUTH_ROOT, CONTENT_TYPE_YANG_PATCH_JSON}, R"({
+  "ietf-yang-patch:yang-patch" : {
+    "patch-id" : "patch",
+    "edit" : [
+      {
+        "edit-id" : "it's an \"edit\"",
+        "operation" : "merge",
+        "target" : "/example:nonexistent",
+        "value" : {
+          "example:nonexistent" : "x"
+        }
+      }
+    ]
+  }
+})") == Response{400, jsonHeaders, R"({
+  "ietf-yang-patch:yang-patch-status": {
+    "patch-id": "patch",
+    "errors": {
+      "error": [
+        {
+          "error-type": "protocol",
+          "error-tag": "invalid-value",
+          "error-message": "Validation failure: Can't parse data: LY_EVALID"
+        }
+      ]
+    }
+  }
+}
+)"});
+
     // create list entries
     EXPECT_CHANGE(
         CREATED("/example:tlc/list[name='libyang']", std::nullopt),

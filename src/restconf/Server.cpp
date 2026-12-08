@@ -161,7 +161,15 @@ auto rejectYangPatch(const std::string& patchId, const std::string& editId)
                              const std::string& errorMessage,
                              const std::optional<std::string>& errorPath,
                              const std::optional<ErrorResponse::ErrorInfo>& errorInfo) {
-        const auto errorContainerXPath = "/ietf-yang-patch:yang-patch-status/edit-status/edit[edit-id='" + editId + "']/errors";
+        std::string editIdLiteral;
+        try {
+            editIdLiteral = escapeListKey(editId);
+        } catch (const std::invalid_argument&) {
+            // the edit cannot be addressed in a path, so report the error for the whole patch
+            return rejectYangPatch(patchId)(ctx, dataFormat, req, res, code, errorType, errorTag, errorMessage, errorPath, errorInfo);
+        }
+
+        const auto errorContainerXPath = "/ietf-yang-patch:yang-patch-status/edit-status/edit[edit-id=" + editIdLiteral + "]/errors";
         auto errorsTree = ctx.newPath(errorContainerXPath, std::nullopt);
         auto errorsContainer = *errorsTree.findXPath(errorContainerXPath).begin();
         errorsTree.newPath("patch-id", patchId);
