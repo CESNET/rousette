@@ -1210,6 +1210,21 @@ TEST_CASE("writing data")
   }
 }
 )"});
+
+            // percent-encoded keys are decoded only once
+            REQUIRE(put(uri + "/example:top-level-list=a%2Fb", {CONTENT_TYPE_JSON, AUTH_ROOT}, R"({"example:top-level-list": [{"name": "a/b"}]})") ==
+                    Response{405, Response::Headers{ACCESS_CONTROL_ALLOW_ORIGIN, CONTENT_TYPE_JSON, {"allow", "DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT"}, ACCEPT_PATCH}, R"({
+  "ietf-restconf:errors": {
+    "error": [
+      {
+        "error-type": "application",
+        "error-tag": "operation-not-supported",
+        "error-message": "Read-only datastore."
+      }
+    ]
+  }
+}
+)"});
         }
     }
 

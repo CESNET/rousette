@@ -1162,6 +1162,12 @@ TEST_CASE("reading data")
         REQUIRE(options(RESTCONF_DATA_ROOT "/example:tlc/list=a", {}) == Response{200,
                 Response::Headers{ACCESS_CONTROL_ALLOW_ORIGIN, {"allow", "DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT"}, ACCEPT_PATCH}, ""});
 
+        // percent-encoded keys are decoded only once
+        REQUIRE(options(RESTCONF_DATA_ROOT "/example:tlc/list=a%2Fb", {}) == Response{200,
+                Response::Headers{ACCESS_CONTROL_ALLOW_ORIGIN, {"allow", "DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT"}, ACCEPT_PATCH}, ""});
+        REQUIRE(options(RESTCONF_DATA_ROOT "/example:tlc/list=a%25b", {}) == Response{200,
+                Response::Headers{ACCESS_CONTROL_ALLOW_ORIGIN, {"allow", "DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT"}, ACCEPT_PATCH}, ""});
+
         // ds root
         REQUIRE(options(RESTCONF_DATA_ROOT, {}) == Response{200,
                 Response::Headers{ACCESS_CONTROL_ALLOW_ORIGIN, {"allow", "GET, HEAD, OPTIONS, PATCH, POST, PUT"}, ACCEPT_PATCH}, ""});
