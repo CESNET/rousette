@@ -502,6 +502,11 @@ TEST_CASE("URI path parser")
                         uriPath = "/restconf/data/example:f";
                         expectedErrorMessage = "Couldn't find schema node: /example:f";
                     }
+                    SECTION("yang-data is not a data resource")
+                    {
+                        uriPath = "/restconf/data/ietf-subscribed-notifications:establish-subscription-stream-error-info";
+                        expectedErrorMessage = "'/ietf-subscribed-notifications:establish-subscription-stream-error-info' is not a data resource";
+                    }
                     SECTION("Schema node")
                     {
                         uriPath = "/restconf/data/example:tlc/list=eth0/choose";

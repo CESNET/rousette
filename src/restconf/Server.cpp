@@ -334,6 +334,16 @@ void validateInputMetaAttributes(const libyang::Context& ctx, const libyang::Dat
     }
 }
 
+/** @brief Checks that all top-level nodes of the tree are top-level nodes of their module, i.e., datastore content. */
+void validateDatastoreNodes(const libyang::DataNode& tree)
+{
+    for (const auto& node : tree.siblings()) {
+        if (!isModuleTopLevelNode(node.schema())) {
+            throw ErrorResponse(400, "protocol", "unknown-element", "Node is not datastore data.", node.path());
+        }
+    }
+}
+
 template<typename T, typename U>
 constexpr auto withRestconfExceptions(T func, U rejectWithError)
 {
@@ -569,6 +579,7 @@ void processPost(std::shared_ptr<RequestContext> requestCtx, const std::chrono::
     if (requestCtx->restconfRequest.path == "/") {
         node = edit = ctx.parseData(requestCtx->payload, *requestCtx->dataFormat.request, libyang::ParseOptions::Strict | libyang::ParseOptions::NoState | libyang::ParseOptions::ParseOnly);
         if (node) {
+            validateDatastoreNodes(*node);
             const auto siblings = node->siblings();
             createdNodes = {siblings.begin(), siblings.end()};
         }
@@ -732,6 +743,7 @@ void processPutOrPlainPatch(std::shared_ptr<RequestContext> requestCtx, const st
             throw ErrorResponse(400, "protocol", "malformed-message", "Empty data tree received.");
         }
 
+        validateDatastoreNodes(*edit);
         validateInputMetaAttributes(ctx, *edit);
 
         if (requestCtx->req.method() == "PUT") {
