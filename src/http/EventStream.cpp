@@ -181,7 +181,8 @@ void EventStream::enqueue(const std::string& fieldName, const std::string& what)
 {
     std::string buf;
     buf.reserve(what.size());
-    const std::regex newline{"\n"};
+    // SSE ends lines with any of these. A bare CR would otherwise start a new field.
+    const std::regex newline{"\r\n|\r|\n"};
     for (auto it = std::sregex_token_iterator{what.begin(), what.end(), newline, -1};
             it != std::sregex_token_iterator{}; ++it) {
         buf += fieldName;
