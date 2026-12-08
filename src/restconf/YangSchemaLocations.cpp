@@ -73,16 +73,29 @@ libyang::DataNode replaceYangLibraryLocations(const std::optional<std::string>& 
     return node;
 }
 
-bool hasAccessToYangSchema(const sysrepo::Session& session, const std::variant<libyang::Module, libyang::SubmoduleParsed>& module)
+namespace {
+/** @brief XPath of the module's own entry in the yang-library. Only one revision of a module can be implemented, the others are import-only. */
+std::string yangLibraryEntry(const libyang::Module& module)
 {
-    const bool isRootModule = std::holds_alternative<libyang::Module>(module);
-    const auto moduleName = std::visit([](auto&& arg) { return arg.name(); }, module);
     const std::string prefix = "/ietf-yang-library:yang-library/module-set[name='complete']/";
 
-    std::string xpath = isRootModule ?
-        prefix + "module[name='" + moduleName + "']/location | " + prefix + "import-only-module[name='" + moduleName + "']/location"
-        : prefix + "module/submodule[name='" + moduleName + "']/location | " + prefix + "import-only-module/submodule[name='" + moduleName + "']/location";
+    if (module.implemented()) {
+        return prefix + "module[name='" + module.name() + "']";
+    }
+    return prefix + "import-only-module[name='" + module.name() + "'][revision='" + module.revision().value_or("") + "']";
+}
+}
 
-    return !!session.getData(xpath);
+bool hasAccessToYangSchema(const sysrepo::Session& session, const std::variant<libyang::Module, libyang::SubmoduleParsed>& module)
+{
+    std::string xpath;
+    if (auto mod = std::get_if<libyang::Module>(&module)) {
+        xpath = yangLibraryEntry(*mod);
+    } else {
+        const auto& submod = std::get<libyang::SubmoduleParsed>(module);
+        xpath = yangLibraryEntry(submod.module()) + "/submodule[name='" + submod.name() + "']";
+    }
+
+    return !!session.getData(xpath + "/location");
 }
 }

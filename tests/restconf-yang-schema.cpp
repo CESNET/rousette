@@ -419,6 +419,38 @@ TEST_CASE("obtaining YANG schemas")
             REQUIRE(get(YANG_ROOT "/imp-mod", {AUTH_DWDM}).statusCode == impMod);
             REQUIRE(get(YANG_ROOT "/imp-submod", {AUTH_DWDM}).statusCode == impSubmod);
         }
+
+        SECTION("revisions of a module")
+        {
+            srSess.setItem("/ietf-netconf-acm:nacm/rule-list[name='rule']/rule[name='11']/module-name", "ietf-yang-library");
+            srSess.setItem("/ietf-netconf-acm:nacm/rule-list[name='rule']/rule[name='11']/action", "permit");
+            srSess.setItem("/ietf-netconf-acm:nacm/rule-list[name='rule']/rule[name='11']/access-operations", "read");
+            srSess.setItem("/ietf-netconf-acm:nacm/rule-list[name='rule']/rule[name='99']/module-name", "ietf-yang-library");
+            srSess.setItem("/ietf-netconf-acm:nacm/rule-list[name='rule']/rule[name='99']/action", "deny");
+            srSess.setItem("/ietf-netconf-acm:nacm/rule-list[name='rule']/rule[name='99']/path", "/ietf-yang-library:yang-library/module-set[name='complete']");
+
+            int implemented = 404;
+            int importOnly = 404;
+
+            SECTION("implemented revision accessible")
+            {
+                srSess.setItem("/ietf-netconf-acm:nacm/rule-list[name='rule']/rule[name='11']/path",
+                               "/ietf-yang-library:yang-library/module-set[name='complete']/module[name='rev-mod']");
+                implemented = 200;
+            }
+
+            SECTION("import-only revision accessible")
+            {
+                srSess.setItem("/ietf-netconf-acm:nacm/rule-list[name='rule']/rule[name='11']/path",
+                               "/ietf-yang-library:yang-library/module-set[name='complete']/import-only-module[name='rev-mod'][revision='2020-01-01']");
+                importOnly = 200;
+            }
+
+            srSess.applyChanges();
+
+            REQUIRE(get(YANG_ROOT "/rev-mod@2021-01-01", {AUTH_DWDM}).statusCode == implemented);
+            REQUIRE(get(YANG_ROOT "/rev-mod@2020-01-01", {AUTH_DWDM}).statusCode == importOnly);
+        }
     }
 
     SECTION("Location leaf is not added if sysrepo does not report it")

@@ -262,6 +262,8 @@ if(BUILD_TESTING)
     rousette_test(NAME restconf-sse-proxy LIBRARIES rousette-restconf FIXTURE common-models WRAP_PAM ASSIGN_SERVER_PORT)
     set(nested-models
         ${common-models}
-        --install ${CMAKE_CURRENT_SOURCE_DIR}/tests/yang/root-mod.yang)
+        --install ${CMAKE_CURRENT_SOURCE_DIR}/tests/yang/root-mod.yang
+        --install ${CMAKE_CURRENT_SOURCE_DIR}/tests/yang/rev-mod@2021-01-01.yang
+        --install ${CMAKE_CURRENT_SOURCE_DIR}/tests/yang/rev-importer.yang)
     rousette_test(NAME restconf-yang-schema LIBRARIES rousette-restconf FIXTURE nested-models WRAP_PAM ASSIGN_SERVER_PORT)
 endif()

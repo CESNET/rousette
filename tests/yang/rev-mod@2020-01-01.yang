@@ -1,0 +1,6 @@
+module rev-mod {
+  namespace "example:rev";
+  prefix "rev";
+  revision 2020-01-01;
+  identity old;
+}

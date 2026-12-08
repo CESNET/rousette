@@ -1,0 +1,13 @@
+module rev-importer {
+  namespace "example:ri";
+  prefix "ri";
+  import rev-mod {
+    prefix "rev";
+    revision-date 2020-01-01;
+  }
+  leaf l {
+    type identityref {
+      base rev:old;
+    }
+  }
+}
