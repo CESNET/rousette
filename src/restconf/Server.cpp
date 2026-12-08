@@ -115,7 +115,7 @@ void rejectWithErrorImpl(libyang::Context ctx, const libyang::DataFormat& dataFo
     nghttp2::asio_http2::header_map headers = {contentType(dataFormat), CORS};
 
     if (code == 405) {
-        headers.merge(httpOptionsHeaders(allowedHttpMethodsForUri(ctx, req.uri().path)));
+        headers.merge(httpOptionsHeaders(allowedHttpMethodsForUri(ctx, req.uri().raw_path)));
     }
 
     res.write_head(code, headers);
@@ -705,7 +705,7 @@ void processYangPatchEdit(const std::shared_ptr<RequestContext>& requestCtx, con
                 throw ErrorResponse(400, "protocol", "invalid-value", "Required leaf 'point' not set.");
             }
 
-            point = requestCtx->req.uri().path + pointNode->asTerm().valueStr();
+            point = requestCtx->req.uri().raw_path + pointNode->asTerm().valueStr();
         } else if (pointNode) {
             throw ErrorResponse(400, "protocol", "invalid-value", "Leaf 'point' must always come with leaf 'where' set to 'before' or 'after'");
         }
@@ -1355,7 +1355,7 @@ Server::Server(
                     nghttp2::asio_http2::header_map headers{CORS};
 
                     /* Just try to call this function with all possible HTTP methods and return those which do not fail */
-                    if (auto optionsHeaders = allowedHttpMethodsForUri(sess.getContext(), req.uri().path); !optionsHeaders.empty()) {
+                    if (auto optionsHeaders = allowedHttpMethodsForUri(sess.getContext(), req.uri().raw_path); !optionsHeaders.empty()) {
                         headers.merge(httpOptionsHeaders(optionsHeaders));
                         res.write_head(200, headers);
                     } else {
