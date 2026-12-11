@@ -62,10 +62,13 @@ void EventStream::connectSignals()
         return;
     }
 
+    spdlog::info("DIAG: {}: connecting the signals", peer);
     eventSub = m_eventSignal->connect([weak = weak_from_this()](const auto& msg) {
         if (auto myself = weak.lock()) {
             myself->enqueue(FIELD_DATA, msg);
             releaseOnIoThread(std::move(myself));
+        } else {
+            spdlog::info("DIAG: event slot: the stream is already gone");
         }
     });
 

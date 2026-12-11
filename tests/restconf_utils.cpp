@@ -11,6 +11,8 @@
 #include "restconf/utils/sysrepo.h"
 #include "restconf_utils.h"
 #include "sysrepo-cpp/Session.hpp"
+#include <sysrepo.h>
+#include <sysrepo-cpp/utils/utils.hpp>
 
 using namespace std::string_literals;
 namespace ng = nghttp2::asio_http2;
@@ -92,7 +94,8 @@ Response clientRequest(const std::string& server_address,
             statusCode = res.status_code();
             resHeaders = res.header();
         });
-        req->on_close([maybeClient = std::weak_ptr<ng_client::session>{client}](auto) {
+        req->on_close([maybeClient = std::weak_ptr<ng_client::session>{client}](auto code) {
+            spdlog::info("DIAG: SSEClient: request closed ({})", code);
             if (auto client = maybeClient.lock()) {
                 client->shutdown();
             }
@@ -199,6 +202,7 @@ SSEClient::SSEClient(
         if (ec == boost::asio::error::operation_aborted) {
             return;
         }
+        spdlog::info("DIAG: SSEClient: silence timeout, shutting down");
         if (auto client = maybeClient.lock()) {
             client->shutdown();
         }
@@ -209,6 +213,7 @@ SSEClient::SSEClient(
 
         auto req = client->submit(ec, "GET", serverAddressAndPort(server_address, server_port) + uri, "", reqHeaders);
         req->on_response([&, silenceTimeout, reportIgnoredLines, expectedHttpStatus](const ng_client::response& res) {
+            spdlog::info("DIAG: SSEClient: response {}", res.status_code());
             requestSent.release();
             REQUIRE(res.status_code() == expectedHttpStatus);
             res.on_data([&, silenceTimeout, reportIgnoredLines](const uint8_t* data, std::size_t len) {
@@ -218,7 +223,8 @@ SSEClient::SSEClient(
             });
         });
 
-        req->on_close([maybeClient = std::weak_ptr<ng_client::session>{client}](auto) {
+        req->on_close([maybeClient = std::weak_ptr<ng_client::session>{client}](auto code) {
+            spdlog::info("DIAG: SSEClient: request closed ({})", code);
             if (auto client = maybeClient.lock()) {
                 client->shutdown();
             }
@@ -424,3 +430,16 @@ EstablishSubscriptionResult establishSubscription(
     };
 }
 
+
+void diagLogging()
+{
+    spdlog::set_pattern("[%Y-%m-%d %H:%M:%S.%f] [%t] [%l] %v");
+    sysrepo::setLogLevelStderr(sysrepo::LogLevel::None);
+    sr_log_set_cb([](sr_log_level_t level, const char* message) {
+        if (std::string_view{message}.starts_with("#SHM")) {
+            return;
+        }
+        spdlog::info("DIAG: sysrepo[{}]: {}", static_cast<int>(level), message);
+    });
+    sr_log_set_cb_level(SR_LL_DBG);
+}

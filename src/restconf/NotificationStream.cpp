@@ -6,6 +6,7 @@
  */
 
 #include <libyang-cpp/Time.hpp>
+#include <spdlog/spdlog.h>
 #include <sysrepo-cpp/Connection.hpp>
 #include <sysrepo-cpp/Subscription.hpp>
 #include <sysrepo-cpp/utils/exception.hpp>
@@ -33,11 +34,13 @@ void subscribe(
     const std::optional<sysrepo::NotificationTimeStamp>& stopTime)
 {
     auto notifCb = [&signal, dataFormat](auto session, auto, sysrepo::NotificationType type, const std::optional<libyang::DataNode>& notificationTree, const sysrepo::NotificationTimeStamp& time) {
+        spdlog::info("DIAG: notifCb: type {}, {}, {} slots", static_cast<int>(type), notificationTree ? std::string{notificationTree->path()} : "no tree"s, signal.num_slots());
         if (type != sysrepo::NotificationType::Realtime && type != sysrepo::NotificationType::Replay) {
             return;
         }
 
         signal(rousette::restconf::as_restconf_notification(session.getContext(), dataFormat, *notificationTree, time));
+        spdlog::info("DIAG: notifCb: signal emitted");
     };
 
     if (!sub) {
@@ -109,6 +112,7 @@ void NotificationStream::activate()
         }
     }
 
+    spdlog::info("DIAG: NotificationStream: subscribed ({})", m_notifSubs ? "some" : "none");
     EventStream::activate();
 }
 
