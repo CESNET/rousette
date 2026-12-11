@@ -17,7 +17,12 @@
 #include "tests/event_watchers.h"
 #include "tests/pretty_printers.h"
 
-#define SEND_NOTIFICATION(DATA) notifSession.sendNotification(*ctx.parseOp(DATA, libyang::DataFormat::JSON, libyang::OperationType::NotificationYang).op, sysrepo::Wait::No);
+#define SEND_NOTIFICATION(DATA) \
+    do { \
+        spdlog::info("DIAG: test: sending a notification"); \
+        notifSession.sendNotification(*ctx.parseOp(DATA, libyang::DataFormat::JSON, libyang::OperationType::NotificationYang).op, sysrepo::Wait::No); \
+        spdlog::info("DIAG: test: notification sent"); \
+    } while (false);
 
 using namespace std::chrono_literals;
 
@@ -26,6 +31,7 @@ TEST_CASE("Event stream tests")
     trompeloeil::sequence seq1, seq2;
     sysrepo::setLogLevelStderr(sysrepo::LogLevel::Information);
     spdlog::set_level(spdlog::level::trace);
+    diagLogging();
 
     std::vector<std::unique_ptr<trompeloeil::expectation>> expectations;
 

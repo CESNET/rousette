@@ -177,7 +177,7 @@ if(BUILD_TESTING)
         )
 
     target_include_directories(DoctestIntegration PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tests/ ${CMAKE_CURRENT_SOURCE_DIR}/src/)
-    target_link_libraries(DoctestIntegration doctest::doctest spdlog::spdlog)
+    target_link_libraries(DoctestIntegration doctest::doctest spdlog::spdlog PkgConfig::SYSREPO) # DIAG: sr_log_set_cb
     target_compile_definitions(DoctestIntegration PUBLIC DOCTEST_CONFIG_SUPER_FAST_ASSERTS)
 
     pkg_check_modules(pam_wrapper REQUIRED IMPORTED_TARGET pam_wrapper)
