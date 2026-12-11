@@ -42,6 +42,16 @@ EventStream::EventStream(const server::request& req,
     }
 }
 
+/** @short Let the io thread drop a slot's reference
+
+A slot might run in a sysrepo callback, and destroying a NotificationStream there would unsubscribe within it.
+*/
+void EventStream::releaseOnIoThread(std::shared_ptr<EventStream>&& myself)
+{
+    auto executor = myself->ping.get_executor();
+    boost::asio::post(executor, [myself = std::move(myself)]() {});
+}
+
 /** @short Start receiving events and the termination request
 
 Call this before anything might emit. activate() calls it if needed.
@@ -52,29 +62,40 @@ void EventStream::connectSignals()
         return;
     }
 
-    eventSub = m_eventSignal->connect([this](const auto& msg) {
-        enqueue(FIELD_DATA, msg);
+    eventSub = m_eventSignal->connect([weak = weak_from_this()](const auto& msg) {
+        if (auto myself = weak.lock()) {
+            myself->enqueue(FIELD_DATA, msg);
+            releaseOnIoThread(std::move(myself));
+        }
     });
 
-    terminateSub = m_termination->connect([this]() {
-        spdlog::trace("{}: will terminate", peer);
-        if (this->onTerminationCb) {
-            this->onTerminationCb();
-        }
-        std::lock_guard lock{mtx};
-        if (state == Closed) { // we are late to the party, res is already gone
+    terminateSub = m_termination->connect([weak = weak_from_this()]() {
+        auto myself = weak.lock();
+        if (!myself) {
             return;
         }
 
-        state = WantToClose;
-        boost::asio::post(this->res.io_service(), [weak = weak_from_this()]() {
-            if (auto myself = weak.lock()) {
-                std::lock_guard lock{myself->mtx};
-                if (myself->state == WantToClose) { // resume unless somebody closed it before this was picked up by the event loop
-                    myself->res.resume();
-                }
+        spdlog::trace("{}: will terminate", myself->peer);
+        if (myself->onTerminationCb) {
+            myself->onTerminationCb();
+        }
+
+        {
+            std::lock_guard lock{myself->mtx};
+            if (myself->state != Closed) { // otherwise we are late to the party, res is already gone
+                myself->state = WantToClose;
+                boost::asio::post(myself->res.io_service(), [weak]() {
+                    if (auto stream = weak.lock()) {
+                        std::lock_guard lock{stream->mtx};
+                        if (stream->state == WantToClose) { // resume unless somebody closed it before this was picked up by the event loop
+                            stream->res.resume();
+                        }
+                    }
+                });
             }
-        });
+        }
+
+        releaseOnIoThread(std::move(myself));
     });
 
     m_eventSignal = nullptr;

@@ -65,6 +65,7 @@ private:
     ssize_t process(uint8_t* destination, std::size_t len, uint32_t* data_flags);
     void enqueue(const std::string& fieldName, const std::string& what);
     void start_ping();
+    static void releaseOnIoThread(std::shared_ptr<EventStream>&& myself);
 
 protected:
     EventStream(const nghttp2::asio_http2::server::request& req,
