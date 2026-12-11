@@ -506,6 +506,8 @@ DynamicSubscriptionHttpStream::DynamicSubscriptionHttpStream(
 
 void DynamicSubscriptionHttpStream::activate()
 {
+    // the subscription might emit to m_signal as soon as it is handed over
+    connectSignals();
     m_subscriptionData->clientConnected(m_signal);
     EventStream::activate();
     m_broadcaster = std::make_unique<SubscriptionBroadcaster>(m_io, m_subscriptionData->subscription, m_subscriptionData->dataFormat, m_signal, m_subscriptionData->mutex);

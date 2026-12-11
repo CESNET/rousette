@@ -82,6 +82,9 @@ NotificationStream::NotificationStream(
 
 void NotificationStream::activate()
 {
+    // subscribe() might already deliver replayed notifications
+    connectSignals();
+
     for (const auto& mod : m_session.getContext().modules()) {
         if (!canBeSubscribed(mod)) {
             continue;

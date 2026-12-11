@@ -30,6 +30,8 @@ EventStream::EventStream(const server::request& req,
                          const std::function<void()>& onClientDisconnectedCb)
     : res{res}
     , ping{res.io_service()}
+    , m_termination{&termination}
+    , m_eventSignal{&signal}
     , peer{peer_from_request(req)}
     , m_keepAlivePingInterval(keepAlivePingInterval)
     , onTerminationCb(onTerminationCb)
@@ -38,12 +40,23 @@ EventStream::EventStream(const server::request& req,
     if (initialEvent) {
         enqueue(FIELD_DATA, *initialEvent);
     }
+}
 
-    eventSub = signal.connect([this](const auto& msg) {
+/** @short Start receiving events and the termination request
+
+Call this before anything might emit. activate() calls it if needed.
+*/
+void EventStream::connectSignals()
+{
+    if (!m_eventSignal) {
+        return;
+    }
+
+    eventSub = m_eventSignal->connect([this](const auto& msg) {
         enqueue(FIELD_DATA, msg);
     });
 
-    terminateSub = termination.connect([this]() {
+    terminateSub = m_termination->connect([this]() {
         spdlog::trace("{}: will terminate", peer);
         if (this->onTerminationCb) {
             this->onTerminationCb();
@@ -63,6 +76,9 @@ EventStream::EventStream(const server::request& req,
             }
         });
     });
+
+    m_eventSignal = nullptr;
+    m_termination = nullptr;
 }
 
 /** @short Start event processing and data delivery
@@ -72,6 +88,7 @@ shared_from_this() throws bad_weak_ptr, so we need a two-phase construction.
 */
 void EventStream::activate()
 {
+    connectSignals();
     start_ping();
 
     auto myself = shared_from_this();

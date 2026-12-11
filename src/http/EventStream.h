@@ -53,6 +53,8 @@ private:
     boost::asio::steady_timer ping;
     std::list<std::string> queue;
     mutable std::mutex mtx; // for `state` and `queue`
+    Termination* m_termination; ///< only until connectSignals()
+    EventSignal* m_eventSignal; ///< only until connectSignals()
     boost::signals2::scoped_connection eventSub, terminateSub;
     const std::string peer;
     const std::chrono::seconds m_keepAlivePingInterval;
@@ -73,6 +75,7 @@ protected:
                 const std::optional<std::string>& initialEvent = std::nullopt,
                 const std::function<void()>& onTerminationCb = std::function<void()>(),
                 const std::function<void()>& onClientDisconnectedCb = std::function<void()>());
+    void connectSignals();
     void activate();
 };
 }
